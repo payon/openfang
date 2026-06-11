@@ -280,6 +280,7 @@ function skillsPage() {
     async loadData() {
       await this.loadSkills();
     },
+    async load스킬() { return this.loadData(); },
 
     // Debounced search — fires 350ms after user stops typing
     onSearchInput() {

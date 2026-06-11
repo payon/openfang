@@ -145,16 +145,19 @@ pub async fn build_router(
         }
     }
 
+    let multi_user_dashboard_auth = state.kernel.auth.is_enabled();
     let auth_state = crate::middleware::AuthState {
         api_key: api_key.clone(),
-        auth_enabled: state.kernel.config.auth.enabled,
-        session_secret: if !api_key.is_empty() {
+        auth_enabled: state.kernel.config.auth.enabled && !multi_user_dashboard_auth,
+        session_secret: if !multi_user_dashboard_auth && !api_key.is_empty() {
             api_key.clone()
-        } else if state.kernel.config.auth.enabled {
+        } else if state.kernel.config.auth.enabled && !multi_user_dashboard_auth {
             state.kernel.config.auth.password_hash.clone()
         } else {
             String::new()
         },
+        dashboard_sessions: state.kernel.auth.dashboard_sessions(),
+        use_dashboard_sessions: multi_user_dashboard_auth,
         allow_no_auth,
     };
     let gcra_limiter = rate_limiter::create_rate_limiter();
@@ -777,6 +780,23 @@ pub async fn build_router(
         )
         // Dashboard authentication endpoints
         .route("/api/auth/login", axum::routing::post(routes::auth_login))
+        .route("/api/auth/signup", axum::routing::post(routes::signup_dashboard_user))
+        .route(
+            "/api/auth/users",
+            axum::routing::get(routes::list_dashboard_users).post(routes::create_dashboard_user),
+        )
+        .route(
+            "/api/auth/users/{name}",
+            axum::routing::delete(routes::delete_dashboard_user),
+        )
+        .route(
+            "/api/auth/users/{name}/approve",
+            axum::routing::post(routes::approve_dashboard_user),
+        )
+        .route(
+            "/api/auth/users/{name}/reject",
+            axum::routing::post(routes::reject_dashboard_user),
+        )
         .route("/api/auth/logout", axum::routing::post(routes::auth_logout))
         .route("/api/auth/check", axum::routing::get(routes::auth_check))
         .layer(axum::middleware::from_fn_with_state(

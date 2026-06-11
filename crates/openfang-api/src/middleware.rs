@@ -8,6 +8,7 @@
 use axum::body::Body;
 use axum::http::{Request, Response, StatusCode};
 use axum::middleware::Next;
+use std::sync::Arc;
 use std::time::Instant;
 use tracing::info;
 
@@ -49,6 +50,8 @@ pub struct AuthState {
     pub api_key: String,
     pub auth_enabled: bool,
     pub session_secret: String,
+    pub dashboard_sessions: Arc<openfang_kernel::auth::DashboardSessionStore>,
+    pub use_dashboard_sessions: bool,
     /// Set from `OPENFANG_ALLOW_NO_AUTH=1` to permit running without an api_key
     /// on a non-loopback bind. Off by default so empty keys fail closed.
     pub allow_no_auth: bool,
@@ -89,6 +92,14 @@ pub async fn auth(
         return next.run(request).await;
     }
 
+    if auth_state.use_dashboard_sessions {
+        if let Some(token) = crate::session_auth::extract_session_cookie(request.headers()) {
+            if auth_state.dashboard_sessions.verify(&token).is_some() {
+                return next.run(request).await;
+            }
+        }
+    }
+
     // Public endpoints that don't require auth (dashboard needs these).
     // SECURITY: /api/agents is GET-only (listing). POST (spawn) requires auth.
     // SECURITY: Public endpoints are GET-only unless explicitly noted.
@@ -98,6 +109,8 @@ pub async fn auth(
     let is_public = path == "/"
         || path == "/logo.png"
         || path == "/favicon.ico"
+        || path == "/manifest.json"
+        || path == "/sw.js"
         || (path == "/.well-known/agent.json" && is_get)
         || (path.starts_with("/a2a/") && is_get)
         || path == "/api/health"
@@ -132,10 +145,14 @@ pub async fn auth(
         || (path == "/api/integrations/available" && is_get)
         || (path == "/api/integrations/health" && is_get)
         || (path == "/api/workflows" && is_get)
+        || (path == "/api/templates" && is_get)
+        || (path.starts_with("/api/templates/") && is_get)
+        || (path == "/api/tools" && is_get)
         || path == "/api/logs/stream"  // SSE stream, read-only
         || (path.starts_with("/api/cron/") && is_get)
         || path.starts_with("/api/providers/github-copilot/oauth/")
         || path == "/api/auth/login"
+        || path == "/api/auth/signup"
         || path == "/api/auth/logout"
         || (path == "/api/auth/check" && is_get);
 
@@ -152,7 +169,7 @@ pub async fn auth(
     // all origins, exposing agent config, channel tokens, and LLM keys on
     // any LAN-reachable bind.
     let api_key_trimmed = auth_state.api_key.trim().to_string();
-    if api_key_trimmed.is_empty() && !auth_state.auth_enabled {
+    if api_key_trimmed.is_empty() && !auth_state.auth_enabled && !auth_state.use_dashboard_sessions {
         if is_loopback || auth_state.allow_no_auth {
             return next.run(request).await;
         }
@@ -168,8 +185,9 @@ pub async fn auth(
             .unwrap_or_default();
     }
     let api_key = api_key_trimmed.as_str();
+    let has_api_key = !api_key.is_empty();
 
-    // Check Authorization: Bearer <token> header, then fallback to X-API-Key
+    // Check Authorization: Bearer <token> header, then fallback to X-API-Key.
     let bearer_token = request
         .headers()
         .get("authorization")
@@ -184,13 +202,17 @@ pub async fn auth(
     });
 
     // SECURITY: Use constant-time comparison to prevent timing attacks.
-    let header_auth = api_token.map(|token| {
-        use subtle::ConstantTimeEq;
-        if token.len() != api_key.len() {
-            return false;
-        }
-        token.as_bytes().ct_eq(api_key.as_bytes()).into()
-    });
+    let header_auth = if has_api_key {
+        api_token.map(|token| {
+            use subtle::ConstantTimeEq;
+            if token.len() != api_key.len() {
+                return false;
+            }
+            token.as_bytes().ct_eq(api_key.as_bytes()).into()
+        })
+    } else {
+        None
+    };
 
     // Also check ?token= query parameter (for EventSource/SSE clients that
     // cannot set custom headers, same approach as WebSocket auth).
@@ -201,13 +223,17 @@ pub async fn auth(
         .map(crate::percent_decode);
 
     // SECURITY: Use constant-time comparison to prevent timing attacks.
-    let query_auth = query_token_decoded.as_deref().map(|token| {
-        use subtle::ConstantTimeEq;
-        if token.len() != api_key.len() {
-            return false;
-        }
-        token.as_bytes().ct_eq(api_key.as_bytes()).into()
-    });
+    let query_auth = if has_api_key {
+        query_token_decoded.as_deref().map(|token| {
+            use subtle::ConstantTimeEq;
+            if token.len() != api_key.len() {
+                return false;
+            }
+            token.as_bytes().ct_eq(api_key.as_bytes()).into()
+        })
+    } else {
+        None
+    };
 
     // Accept if either auth method matches
     if header_auth == Some(true) || query_auth == Some(true) {
@@ -283,6 +309,7 @@ mod tests {
     use axum::routing::get;
     use axum::Router;
     use std::net::SocketAddr;
+    use std::sync::Arc;
     use tower::ServiceExt;
 
     #[test]
@@ -295,6 +322,8 @@ mod tests {
             api_key: String::new(),
             auth_enabled: false,
             session_secret: String::new(),
+            dashboard_sessions: Arc::new(openfang_kernel::auth::DashboardSessionStore::new()),
+            use_dashboard_sessions: false,
             allow_no_auth: false,
         }
     }
@@ -304,6 +333,8 @@ mod tests {
             api_key: key.to_string(),
             auth_enabled: false,
             session_secret: key.to_string(),
+            dashboard_sessions: Arc::new(openfang_kernel::auth::DashboardSessionStore::new()),
+            use_dashboard_sessions: false,
             allow_no_auth: false,
         }
     }
@@ -315,14 +346,19 @@ mod tests {
     fn router(state: AuthState) -> Router {
         Router::new()
             .route("/api/agents/1", get(ok_handler))
+            .route("/api/tools", get(ok_handler))
+            .route("/api/templates", get(ok_handler))
+            .route("/api/templates/demo", get(ok_handler))
+            .route("/manifest.json", get(ok_handler))
+            .route("/sw.js", get(ok_handler))
             .route_layer(axum::middleware::from_fn_with_state(state, auth))
     }
 
-    fn req_from(ip: &str) -> Request<Body> {
+    fn req_from(ip: &str, path: &str) -> Request<Body> {
         let addr: SocketAddr = format!("{ip}:40000").parse().unwrap();
         let mut req = Request::builder()
             .method(Method::GET)
-            .uri("/api/agents/1")
+            .uri(path)
             .body(Body::empty())
             .unwrap();
         req.extensions_mut().insert(ConnectInfo(addr));
@@ -332,8 +368,27 @@ mod tests {
     #[tokio::test]
     async fn empty_key_allows_loopback() {
         let app = router(auth_state_empty());
-        let resp = app.oneshot(req_from("127.0.0.1")).await.unwrap();
+        let resp = app.oneshot(req_from("127.0.0.1", "/api/agents/1")).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn empty_key_allows_public_dashboard_assets_from_lan() {
+        let app = router(auth_state_empty());
+        for path in [
+            "/manifest.json",
+            "/sw.js",
+            "/api/tools",
+            "/api/templates",
+            "/api/templates/demo",
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(req_from("192.168.1.50", path))
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK, "path {path}");
+        }
     }
 
     #[tokio::test]
@@ -341,14 +396,14 @@ mod tests {
         // Issue #1034 B1: previously 192.168/10/... could hit every non-public
         // endpoint when api_key was unset. Must now be 401.
         let app = router(auth_state_empty());
-        let resp = app.oneshot(req_from("192.168.1.50")).await.unwrap();
+        let resp = app.oneshot(req_from("192.168.1.50", "/api/agents/1")).await.unwrap();
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
     async fn empty_key_blocks_public_origin() {
         let app = router(auth_state_empty());
-        let resp = app.oneshot(req_from("203.0.113.5")).await.unwrap();
+        let resp = app.oneshot(req_from("203.0.113.5", "/api/agents/1")).await.unwrap();
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
     }
 
@@ -371,14 +426,14 @@ mod tests {
         let mut s = auth_state_empty();
         s.allow_no_auth = true;
         let app = router(s);
-        let resp = app.oneshot(req_from("10.0.0.9")).await.unwrap();
+        let resp = app.oneshot(req_from("10.0.0.9", "/api/agents/1")).await.unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
     }
 
     #[tokio::test]
     async fn configured_key_rejects_missing_token_from_loopback() {
         let app = router(auth_state_with_key("secret"));
-        let resp = app.oneshot(req_from("127.0.0.1")).await.unwrap();
+        let resp = app.oneshot(req_from("127.0.0.1", "/api/agents/1")).await.unwrap();
         assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
     }
 

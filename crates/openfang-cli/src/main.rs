@@ -16,6 +16,7 @@ mod ui;
 use clap::{Parser, Subcommand};
 use colored::Colorize;
 use openfang_api::server::read_daemon_info;
+use openfang_kernel::auth::{dashboard_db_path_for, load_dashboard_users_from_db, save_dashboard_users_to_db};
 use openfang_kernel::OpenFangKernel;
 use openfang_types::agent::{AgentId, AgentManifest};
 use std::io::{self, BufRead, Write};
@@ -76,9 +77,10 @@ const AFTER_HELP: &str = "\
   openfang uninstall            Completely remove OpenFang from your system
 
 \x1b[1;36mQuick Start:\x1b[0m
-  1. openfang init              Set up config + API key
-  2. openfang start             Launch the daemon
-  3. openfang chat              Start chatting!
+  1. openfang init              Set up config and directories
+  2. openfang auth add-user      Create dashboard logins
+  3. openfang start             Launch the daemon
+  4. openfang chat              Start chatting!
 
 \x1b[1;36mMore:\x1b[0m
   Docs:       https://github.com/RightNow-AI/openfang
@@ -708,8 +710,20 @@ enum CronCommands {
 
 #[derive(Subcommand)]
 enum AuthCommands {
-    /// Generate an Argon2id password hash for dashboard authentication.
+    /// Generate an Argon2id password hash for a dashboard user.
     HashPassword,
+    /// Create or update a dashboard user account in config.toml.
+    AddUser {
+        /// User name.
+        #[arg(long)]
+        name: String,
+        /// User role (owner, admin, user, viewer).
+        #[arg(long, default_value = "user")]
+        role: String,
+        /// Plaintext password. If omitted, you will be prompted.
+        #[arg(long)]
+        password: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1099,6 +1113,9 @@ fn main() {
         Some(Commands::Health { json }) => cmd_health(json),
         Some(Commands::Auth(sub)) => match sub {
             AuthCommands::HashPassword => cmd_auth_hash_password(),
+            AuthCommands::AddUser { name, role, password } => {
+                cmd_auth_add_user(&name, &role, password.as_deref())
+            }
         },
         Some(Commands::Security(sub)) => match sub {
             SecurityCommands::Status { json } => cmd_security_status(json),
@@ -1314,8 +1331,9 @@ fn cmd_init_quick(openfang_dir: &std::path::Path) {
     ui::kv("Model", model);
     ui::blank();
     ui::next_steps(&[
-        "Start the daemon:  openfang start",
-        "Chat:              openfang chat",
+        "Create dashboard logins: openfang auth add-user",
+        "Start the daemon:        openfang start",
+        "Chat:                    openfang chat",
     ]);
 }
 
@@ -1532,6 +1550,9 @@ provider = "{provider}"
 model = "{model}"
 api_key_env = "{api_key_env}"
 
+# Dashboard logins use [[users]] entries.
+# Add them with: openfang auth add-user --name owner --role owner
+
 [memory]
 decay_rate = 0.05
 "#
@@ -1599,6 +1620,7 @@ fn cmd_start(config: Option<PathBuf>, yolo: bool) {
         ui::kv("Model", &model);
         ui::blank();
         ui::hint("Open the dashboard in your browser, or run `openfang chat`");
+        ui::hint("Create dashboard logins with: openfang auth add-user");
         ui::hint("Press Ctrl+C to stop the daemon");
         ui::blank();
 
@@ -6304,16 +6326,76 @@ fn cmd_auth_hash_password() {
     }
     let hash = openfang_api::session_auth::hash_password(&password);
     println!();
-    ui::success("Argon2id hash generated. Add this to your config.toml:");
+    ui::success("Argon2id 해시를 생성했습니다. 대시보드 계정에 사용하세요:");
     println!();
-    println!("  [auth]");
-    println!("  enabled = true");
+    println!("  [[users]]");
+    println!("  name = \"your-name\"");
+    println!("  role = \"user\"");
     println!("  password_hash = \"{}\"", hash);
     println!();
     ui::hint("Restart the daemon after updating config.toml");
 }
 
+fn cmd_auth_add_user(name: &str, role: &str, password: Option<&str>) {
+    let openfang_dir = cli_openfang_home();
+    let db_path = dashboard_db_path_for(&openfang_dir);
+
+    let password = match password {
+        Some(p) if !p.trim().is_empty() => p.to_string(),
+        _ => {
+            let p1 = prompt_input("Enter password: ");
+            if p1.is_empty() {
+                ui::error("Empty password.");
+                std::process::exit(1);
+            }
+            let p2 = prompt_input("Confirm password: ");
+            if p1 != p2 {
+                ui::error("Passwords do not match.");
+                std::process::exit(1);
+            }
+            p1
+        }
+    };
+
+    let hash = openfang_api::session_auth::hash_password(&password);
+    let mut users = load_dashboard_users_from_db(&db_path).unwrap_or_default();
+    let mut updated = false;
+    for user in users.iter_mut() {
+        if user.name == name {
+            user.role = role.to_string();
+            user.password_hash = Some(hash.clone());
+            user.dashboard_status = openfang_types::config::DashboardAccountStatus::Approved;
+            user.dashboard_approved_at = None;
+            updated = true;
+            break;
+        }
+    }
+    if !updated {
+        users.push(openfang_types::config::UserConfig {
+            name: name.to_string(),
+            role: role.to_string(),
+            channel_bindings: std::collections::HashMap::new(),
+            api_key_hash: None,
+            password_hash: Some(hash),
+            dashboard_status: openfang_types::config::DashboardAccountStatus::Approved,
+            dashboard_requested_at: None,
+            dashboard_approved_at: None,
+        });
+    }
+
+    save_dashboard_users_to_db(&db_path, &users).unwrap_or_else(|e| {
+        ui::error_with_fix("Failed to write dashboard database", &e.to_string());
+        std::process::exit(1);
+    });
+
+    println!();
+    ui::success(&format!("Added dashboard user '{}' to {}", name, db_path.display()));
+    ui::hint("Restart the daemon after updating the dashboard database");
+}
+
+
 fn cmd_security_status(json: bool) {
+
     let base = require_daemon("security status");
     let client = daemon_client();
     let body = daemon_json(client.get(format!("{base}/api/health/detail")).send());

@@ -231,6 +231,41 @@ tr:hover td { background: var(--surface2); }
   accent-color: var(--accent);
 }
 
+/* Auth modal — stronger contrast for login/signup fields */
+.auth-modal {
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  box-shadow: var(--shadow-xl);
+  color: var(--text);
+}
+
+.auth-modal input,
+.auth-modal textarea,
+.auth-modal select {
+  background: var(--surface3);
+  color: var(--text);
+  border: 1px solid var(--border-light);
+  caret-color: var(--accent);
+  -webkit-text-fill-color: var(--text);
+}
+
+.auth-modal input::placeholder,
+.auth-modal textarea::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.auth-modal input:focus,
+.auth-modal textarea:focus,
+.auth-modal select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.auth-modal button {
+  min-height: 42px;
+}
+
 /* Modals */
 .modal-overlay {
   position: fixed;

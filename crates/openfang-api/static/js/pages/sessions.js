@@ -43,6 +43,7 @@ function sessionsPage() {
     },
 
     async loadData() { return this.loadSessions(); },
+    async load세션() { return this.loadSessions(); },
 
     get filteredSessions() {
       var f = this.searchFilter.toLowerCase();
@@ -61,6 +62,8 @@ function sessionsPage() {
       }
       location.hash = 'agents';
     },
+
+    openIn채팅(session) { return this.openInChat(session); },
 
     deleteSession(sessionId) {
       var self = this;
@@ -134,10 +137,14 @@ function sessionsPage() {
       this.editingValue = typeof kv.value === 'object' ? JSON.stringify(kv.value, null, 2) : String(kv.value);
     },
 
+    start수정(kv) { return this.startEdit(kv); },
+
     cancelEdit() {
       this.editingKey = null;
       this.editingValue = '';
     },
+
+    cancel수정() { return this.cancelEdit(); },
 
     async saveEdit() {
       if (!this.editingKey || !this.memAgentId) return;
@@ -152,6 +159,8 @@ function sessionsPage() {
       } catch(e) {
         OpenFangToast.error('Failed to save: ' + e.message);
       }
-    }
+    },
+
+    save수정() { return this.saveEdit(); }
   };
 }

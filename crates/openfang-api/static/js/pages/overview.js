@@ -24,13 +24,16 @@ function overviewPage() {
           this.loadHealth(),
           this.loadStatus(),
           this.loadUsage(),
+          this.loadProviders()
+        ]);
+        this.lastRefresh = Date.now();
+        // Load the slower secondary panels in the background so the page becomes usable sooner.
+        Promise.allSettled([
           this.loadAudit(),
           this.loadChannels(),
-          this.loadProviders(),
           this.loadMcpServers(),
           this.loadSkills()
         ]);
-        this.lastRefresh = Date.now();
       } catch(e) {
         this.loadError = e.message || 'Could not load overview data.';
       }
@@ -38,6 +41,7 @@ function overviewPage() {
     },
 
     async loadData() { return this.loadOverview(); },
+    async load개요() { return this.loadOverview(); },
 
     // Silent background refresh (no loading spinner)
     async silentRefresh() {
@@ -46,13 +50,15 @@ function overviewPage() {
           this.loadHealth(),
           this.loadStatus(),
           this.loadUsage(),
+          this.loadProviders()
+        ]);
+        this.lastRefresh = Date.now();
+        Promise.allSettled([
           this.loadAudit(),
           this.loadChannels(),
-          this.loadProviders(),
           this.loadMcpServers(),
           this.loadSkills()
         ]);
-        this.lastRefresh = Date.now();
       } catch(e) { /* silent */ }
     },
 

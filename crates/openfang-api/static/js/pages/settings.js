@@ -49,6 +49,15 @@ function settingsPage() {
     verifyingChain: false,
     chainResult: null,
 
+    // -- Account state --
+    users: [],
+    usersLoading: false,
+    usersLoadError: '',
+    creatingUser: false,
+    newUserName: '',
+    newUserRole: 'user',
+    newUserPassword: '',
+
     coreFeatures: [
       {
         name: 'Path Traversal Prevention', key: 'path_traversal',
@@ -120,9 +129,9 @@ function settingsPage() {
         valueKey: 'wasm_sandbox'
       },
       {
-        name: 'Bearer Token Authentication', key: 'auth',
-        description: 'All non-health endpoints require Authorization: Bearer header. When no API key is configured, all requests are restricted to localhost only.',
-        configHint: 'Set api_key in ~/.openfang/config.toml for remote access. Empty = localhost only.',
+        name: 'Bearer 토큰 인증', key: 'auth',
+        description: '건강 상태 확인 엔드포인트를 제외한 모든 요청은 Authorization: Bearer 헤더가 필요합니다. API 키가 없으면 모든 요청은 localhost로만 제한됩니다.',
+        configHint: '원격 접속용 API 키를 ~/.openfang/config.toml에 설정하세요. 비워 두면 로컬 전용입니다.',
         valueKey: 'auth'
       }
     ],
@@ -171,11 +180,15 @@ function settingsPage() {
       try {
         await Promise.all([
           this.loadSysInfo(),
-          this.loadUsage(),
-          this.loadTools(),
           this.loadConfig(),
           this.loadProviders(),
           this.loadModels()
+        ]);
+        // Non-critical panels are loaded after the first paint so the page feels responsive sooner.
+        Promise.allSettled([
+          this.loadUsage(),
+          this.loadTools(),
+          this.loadUsers()
         ]);
       } catch(e) {
         this.loadError = e.message || 'Could not load settings.';
@@ -184,6 +197,7 @@ function settingsPage() {
     },
 
     async loadData() { return this.loadSettings(); },
+    async load설정() { return this.loadSettings(); },
 
     async loadSysInfo() {
       try {
@@ -244,6 +258,128 @@ function settingsPage() {
         var data = await OpenFangAPI.get('/api/models');
         this.models = data.models || [];
       } catch(e) { this.models = []; }
+    },
+
+    async loadUsers() {
+      this.usersLoading = true;
+      this.usersLoadError = '';
+      try {
+        var data = await OpenFangAPI.get('/api/auth/users');
+        var list = data.users || [];
+        var statusOrder = { pending: 0, rejected: 1, approved: 2 };
+        var roleOrder = { owner: 0, admin: 1, user: 2, viewer: 3 };
+        this.users = list.slice().sort(function(a, b) {
+          var sa = statusOrder[a.status] !== undefined ? statusOrder[a.status] : 3;
+          var sb = statusOrder[b.status] !== undefined ? statusOrder[b.status] : 3;
+          if (sa !== sb) return sa - sb;
+          var ra = roleOrder[a.role] !== undefined ? roleOrder[a.role] : 4;
+          var rb = roleOrder[b.role] !== undefined ? roleOrder[b.role] : 4;
+          if (ra !== rb) return ra - rb;
+          return String(a.name || '').localeCompare(String(b.name || ''));
+        });
+      } catch(e) {
+        this.users = [];
+        this.usersLoadError = e.message || '계정을 불러오지 못했습니다';
+      }
+      this.usersLoading = false;
+    },
+
+    editUser(user) {
+      if (!user || !user.name) return;
+      this.newUserName = user.name;
+      this.newUserRole = user.role || 'user';
+      this.newUserPassword = '';
+      this.tab = 'accounts';
+      OpenFangToast.info('역할을 수정하거나 새 비밀번호를 입력한 뒤 저장하세요');
+    },
+
+    async createUser() {
+      var name = this.newUserName.trim();
+      var password = this.newUserPassword.trim();
+      var existing = this.users.some(function(u) { return u.name === name; });
+      if (!name) {
+        OpenFangToast.error('이름을 입력하세요');
+        return;
+      }
+      if (!existing && !password) {
+        OpenFangToast.error('새 계정에는 비밀번호가 필요합니다');
+        return;
+      }
+      this.creatingUser = true;
+      try {
+        var payload = {
+          name: name,
+          role: this.newUserRole || 'user'
+        };
+        if (password) payload.password = password;
+        await OpenFangAPI.post('/api/auth/users', payload);
+        OpenFangToast.success(existing ? '계정이 수정되었습니다' : '계정이 생성되었습니다');
+        this.newUserName = '';
+        this.newUserRole = 'user';
+        this.newUserPassword = '';
+        await this.loadUsers();
+      } catch(e) {
+        OpenFangToast.error(e.message || '계정을 저장하지 못했습니다');
+      }
+      this.creatingUser = false;
+    },
+
+    async resetPassword(user) {
+      if (!user || !user.name) return;
+      var password = prompt('새 비밀번호 (' + user.name + '):');
+      if (password === null) return;
+      password = password.trim();
+      if (!password) {
+        OpenFangToast.error('비밀번호는 비워둘 수 없습니다');
+        return;
+      }
+      try {
+        await OpenFangAPI.post('/api/auth/users', {
+          name: user.name,
+          role: user.role,
+          password: password
+        });
+        OpenFangToast.success('비밀번호가 변경되었습니다');
+        if (this.newUserName.trim() === user.name) this.newUserPassword = '';
+        await this.loadUsers();
+      } catch(e) {
+        OpenFangToast.error(e.message || '비밀번호를 재설정하지 못했습니다');
+      }
+    },
+
+    async approveUser(user) {
+      if (!user || !user.name) return;
+      try {
+        await OpenFangAPI.post('/api/auth/users/' + encodeURIComponent(user.name) + '/approve');
+        OpenFangToast.success('계정이 승인되었습니다');
+        await this.loadUsers();
+      } catch(e) {
+        OpenFangToast.error(e.message || '계정을 승인하지 못했습니다');
+      }
+    },
+
+    async rejectUser(user) {
+      if (!user || !user.name) return;
+      if (!confirm('계정 "' + user.name + '" 을(를) 거절하시겠습니까?')) return;
+      try {
+        await OpenFangAPI.post('/api/auth/users/' + encodeURIComponent(user.name) + '/reject');
+        OpenFangToast.success('계정이 거절되었습니다');
+        await this.loadUsers();
+      } catch(e) {
+        OpenFangToast.error(e.message || '계정을 거절하지 못했습니다');
+      }
+    },
+
+    async deleteUser(user) {
+      if (!user || !user.name) return;
+      if (!confirm('계정 "' + user.name + '" 을(를) 삭제하시겠습니까?')) return;
+      try {
+        await OpenFangAPI.del('/api/auth/users/' + encodeURIComponent(user.name));
+        OpenFangToast.success('계정이 삭제되었습니다');
+        await this.loadUsers();
+      } catch(e) {
+        OpenFangToast.error(e.message || '계정을 삭제하지 못했습니다');
+      }
     },
 
     async addCustomModel() {

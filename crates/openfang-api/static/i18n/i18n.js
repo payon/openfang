@@ -2,7 +2,7 @@
  * OpenFang i18n (Internationalization) Module
  * 
  * Provides runtime language switching for the OpenFang dashboard UI.
- * Supports English (default) and Russian.
+ * Supports English (default), Korean, and Russian.
  * 
  * Usage:
  *   - HTML: <span data-i18n="nav.overview">Overview</span>
@@ -14,13 +14,13 @@
   'use strict';
 
   // Language store
-  let currentLang = 'en';
+  let currentLang = 'ko';
   let translations = {};
   let isInitialized = false;
 
   /**
    * Load translations from a JSON file
-   * @param {string} lang - Language code (en, ru)
+   * @param {string} lang - Language code (en, ko, ru)
    * @returns {Promise<Object>} Translation object
    */
   async function loadTranslations(lang) {
@@ -139,13 +139,13 @@
 
   /**
    * Set the current language and apply translations
-   * @param {string} lang - Language code (en, ru)
+   * @param {string} lang - Language code (en, ko, ru)
    * @param {boolean} persist - Whether to save to localStorage
    */
   async function setLanguage(lang, persist = true) {
-    if (!['en', 'ru'].includes(lang)) {
-      console.warn(`[i18n] Unknown language: ${lang}, defaulting to en`);
-      lang = 'en';
+    if (!['en', 'ko', 'ru'].includes(lang)) {
+      console.warn(`[i18n] Unknown language: ${lang}, defaulting to ko`);
+      lang = 'ko';
     }
 
     currentLang = lang;
@@ -189,10 +189,12 @@
     if (!lang) {
       // Try to detect browser language
       const browserLang = navigator.language || navigator.userLanguage || '';
-      if (browserLang.startsWith('ru')) {
+      if (browserLang.startsWith('ko')) {
+        lang = 'ko';
+      } else if (browserLang.startsWith('ru')) {
         lang = 'ru';
       } else {
-        lang = 'en';
+        lang = 'ko';
       }
     }
 
@@ -205,6 +207,7 @@
    */
   function getAvailableLanguages() {
     return [
+      { code: 'ko', name: '한국어' },
       { code: 'en', name: 'English' },
       { code: 'ru', name: 'Русский' }
     ];

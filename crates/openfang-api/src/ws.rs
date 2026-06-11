@@ -195,10 +195,14 @@ fn try_acquire_ws_slot(ip: IpAddr) -> Option<WsConnectionGuard> {
 pub(crate) struct WsAuthCtx<'a> {
     /// Trimmed API key from kernel config. Empty string means no key configured.
     pub api_key: &'a str,
-    /// Whether dashboard session login is enabled in config.
+    /// Whether legacy single-account dashboard auth is enabled in config.
     pub auth_enabled: bool,
-    /// Secret used to verify session cookies (api_key when set, else password hash).
+    /// Secret used to verify legacy signed session cookies.
     pub session_secret: &'a str,
+    /// Shared server-side session store for multi-user dashboard auth.
+    pub dashboard_sessions: &'a openfang_kernel::auth::DashboardSessionStore,
+    /// Whether multi-user dashboard auth is enabled.
+    pub use_dashboard_sessions: bool,
     /// Whether the request originated from a loopback address.
     pub is_loopback: bool,
     /// True iff `OPENFANG_ALLOW_NO_AUTH=1` is set (loose mode for LAN binds).
@@ -223,7 +227,16 @@ pub(crate) struct WsAuthCtx<'a> {
 pub(crate) fn check_ws_auth(ctx: &WsAuthCtx<'_>) -> Result<(), axum::http::StatusCode> {
     use axum::http::StatusCode;
 
-    // No api_key configured: behavior depends on whether dashboard auth is on.
+    // Multi-user dashboard auth uses opaque server-side session tokens.
+    if ctx.use_dashboard_sessions {
+        if let Some(token) = crate::session_auth::extract_session_cookie(ctx.headers) {
+            if ctx.dashboard_sessions.verify(&token).is_some() {
+                return Ok(());
+            }
+        }
+    }
+
+    // No api_key configured: behavior depends on whether legacy dashboard auth is on.
     //
     // Issue #1189: previously this path allowed any loopback request through
     // when api_key was empty, EVEN IF dashboard auth was enabled. That diverged
@@ -232,7 +245,7 @@ pub(crate) fn check_ws_auth(ctx: &WsAuthCtx<'_>) -> Result<(), axum::http::Statu
     // loopback access could chat with agents over WS even when the operator
     // had configured dashboard credentials. Now mirror HTTP exactly.
     if ctx.api_key.is_empty() {
-        // When dashboard auth is configured, require a valid session cookie
+        // When legacy dashboard auth is configured, require a valid session cookie
         // regardless of bind address. Loopback no longer bypasses login.
         if ctx.auth_enabled {
             if !ctx.session_secret.is_empty() {
@@ -325,19 +338,23 @@ pub async fn agent_ws(
 
     // Mirror the session_secret derivation in server.rs::AuthState so cookies
     // issued by /api/auth/login verify the same way over HTTP and WS.
-    let auth_enabled = state.kernel.config.auth.enabled;
-    let session_secret_owned: String = if !api_key.is_empty() {
+    let use_dashboard_sessions = state.kernel.auth.is_enabled();
+    let auth_enabled = state.kernel.config.auth.enabled && !use_dashboard_sessions;
+    let session_secret_owned: String = if !use_dashboard_sessions && !api_key.is_empty() {
         api_key.to_string()
     } else if auth_enabled {
         state.kernel.config.auth.password_hash.clone()
     } else {
         String::new()
     };
+    let dashboard_sessions = state.kernel.auth.dashboard_sessions();
 
     let auth_ctx = WsAuthCtx {
         api_key,
         auth_enabled,
         session_secret: &session_secret_owned,
+        dashboard_sessions: &dashboard_sessions,
+        use_dashboard_sessions,
         is_loopback,
         allow_no_auth,
         headers: &headers,
@@ -1623,6 +1640,7 @@ pub fn start_ws_cron_broadcaster(kernel: Arc<OpenFangKernel>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::OnceLock;
 
     #[test]
     fn test_ws_module_loads() {
@@ -1728,6 +1746,11 @@ mod tests {
         format!("/api/agents/x/ws?token={tok}").parse().unwrap()
     }
 
+    fn test_session_store() -> &'static openfang_kernel::auth::DashboardSessionStore {
+        static STORE: OnceLock<openfang_kernel::auth::DashboardSessionStore> = OnceLock::new();
+        STORE.get_or_init(openfang_kernel::auth::DashboardSessionStore::new)
+    }
+
     #[test]
     fn ws_auth_accepts_bearer_token() {
         let mut headers = axum::http::HeaderMap::new();
@@ -1737,6 +1760,8 @@ mod tests {
             api_key: "secret",
             auth_enabled: false,
             session_secret: "secret",
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: false,
             allow_no_auth: false,
             headers: &headers,
@@ -1753,6 +1778,8 @@ mod tests {
             api_key: "secret",
             auth_enabled: false,
             session_secret: "secret",
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: false,
             allow_no_auth: false,
             headers: &headers,
@@ -1774,6 +1801,8 @@ mod tests {
             api_key: secret,
             auth_enabled: true,
             session_secret: secret,
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: false,
             allow_no_auth: false,
             headers: &headers,
@@ -1800,6 +1829,8 @@ mod tests {
             api_key: secret,
             auth_enabled: false,
             session_secret: secret,
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: false,
             allow_no_auth: false,
             headers: &headers,
@@ -1822,6 +1853,8 @@ mod tests {
             api_key: "secret",
             auth_enabled: true,
             session_secret: "secret",
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: false,
             allow_no_auth: false,
             headers: &headers,
@@ -1841,6 +1874,8 @@ mod tests {
             api_key: "secret",
             auth_enabled: true,
             session_secret: "secret",
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: false,
             allow_no_auth: false,
             headers: &headers,
@@ -1861,6 +1896,8 @@ mod tests {
             api_key: "secret",
             auth_enabled: false,
             session_secret: "secret",
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: false,
             allow_no_auth: false,
             headers: &headers,
@@ -1880,6 +1917,8 @@ mod tests {
             api_key: "",
             auth_enabled: false,
             session_secret: "",
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: true,
             allow_no_auth: false,
             headers: &headers,
@@ -1897,6 +1936,8 @@ mod tests {
             api_key: "",
             auth_enabled: false,
             session_secret: "",
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: false,
             allow_no_auth: false,
             headers: &headers,
@@ -1916,6 +1957,8 @@ mod tests {
             api_key: "",
             auth_enabled: false,
             session_secret: "",
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: false,
             allow_no_auth: true,
             headers: &headers,
@@ -1940,6 +1983,8 @@ mod tests {
             api_key: "",
             auth_enabled: true,
             session_secret: secret,
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: false,
             allow_no_auth: false,
             headers: &headers,
@@ -1966,6 +2011,8 @@ mod tests {
             api_key: "",
             auth_enabled: true,
             session_secret: secret,
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: true,
             allow_no_auth: false,
             headers: &headers,
@@ -1994,6 +2041,8 @@ mod tests {
             api_key: "",
             auth_enabled: true,
             session_secret: secret,
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: true,
             allow_no_auth: false,
             headers: &headers,
@@ -2006,6 +2055,34 @@ mod tests {
     }
 
     #[test]
+    fn ws_auth_multi_user_session_cookie_accepted() {
+        let token = test_session_store().issue(openfang_kernel::auth::DashboardSession {
+            user_id: openfang_types::agent::UserId::new(),
+            username: "alice".to_string(),
+            role: openfang_kernel::auth::UserRole::Admin,
+            expires_at: chrono::Utc::now().timestamp() + 3600,
+        });
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            "cookie",
+            format!("openfang_session={token}").parse().unwrap(),
+        );
+        let uri = empty_uri();
+        let ctx = WsAuthCtx {
+            api_key: "",
+            auth_enabled: false,
+            session_secret: "",
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: true,
+            is_loopback: false,
+            allow_no_auth: false,
+            headers: &headers,
+            uri: &uri,
+        };
+        assert!(check_ws_auth(&ctx).is_ok());
+    }
+
+    #[test]
     fn ws_auth_dashboard_off_loopback_empty_key_accepted() {
         // Preserve the development convenience path: when dashboard auth is
         // NOT configured AND api_key is empty, loopback still upgrades.
@@ -2015,6 +2092,8 @@ mod tests {
             api_key: "",
             auth_enabled: false,
             session_secret: "",
+            dashboard_sessions: test_session_store(),
+            use_dashboard_sessions: false,
             is_loopback: true,
             allow_no_auth: false,
             headers: &headers,

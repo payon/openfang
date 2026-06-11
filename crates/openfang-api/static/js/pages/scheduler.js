@@ -82,6 +82,7 @@ function schedulerPage() {
       }
       this.loading = false;
     },
+    async load스케줄() { return this.loadData(); },
 
     async loadChannelTypes() {
       try {
@@ -419,12 +420,16 @@ function schedulerPage() {
       this.showTargetPicker = false;
     },
 
+    start수정Targets(job) { return this.startEditTargets(job); },
+
     cancelEditTargets() {
       this.editingTargetsJobId = '';
       this.editingTargets = [];
       this.draftTarget = null;
       this.showTargetPicker = false;
     },
+
+    cancel수정Targets() { return this.cancelEditTargets(); },
 
     addEditTarget() {
       this.pickerType = 'channel';
@@ -463,6 +468,8 @@ function schedulerPage() {
       }
       this.savingTargets = false;
     },
+
+    save수정Targets() { return this.saveEditTargets(); },
 
     // ── Trigger helpers ──
 

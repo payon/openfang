@@ -1,26 +1,31 @@
 <body x-data="app" :data-theme="theme">
 
-<!-- Auth Prompt (API Key or Username/Password) -->
-<div x-show="$store.app.showAuthPrompt" style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px)" x-data="{ apiKeyInput: '', loginUser: '', loginPass: '' }">
-  <div style="background:var(--bg-card,#1e1e2e);border:1px solid var(--border,#333);border-radius:12px;padding:2rem;max-width:400px;width:90%">
-    <!-- Session login mode -->
+<!-- 인증 창 (계정 로그인) -->
+<div x-show="$store.app.showAuthPrompt" style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);backdrop-filter:blur(4px)" x-data="{ authTab: 'login', loginUser: '', loginPass: '', signupUser: '', signupPass: '' }">
+  <div class="auth-modal" style="border-radius:12px;padding:2rem;max-width:440px;width:92%">
     <template x-if="$store.app.authMode === 'session'">
       <div>
-        <h3 style="margin:0 0 0.5rem;font-size:1.1rem">Sign In</h3>
-        <p style="color:var(--text-dim,#888);font-size:0.85rem;margin:0 0 1rem">Enter your dashboard credentials.</p>
-        <input type="text" x-model="loginUser" placeholder="Username" autocomplete="username" style="width:100%;padding:0.6rem;border-radius:6px;border:1px solid var(--border,#333);background:var(--bg-input,#151520);color:var(--text,#e0e0e0);font-size:0.9rem;box-sizing:border-box;margin-bottom:0.5rem">
-        <input type="password" x-model="loginPass" placeholder="Password" autocomplete="current-password" @keydown.enter="$store.app.sessionLogin(loginUser, loginPass)" style="width:100%;padding:0.6rem;border-radius:6px;border:1px solid var(--border,#333);background:var(--bg-input,#151520);color:var(--text,#e0e0e0);font-size:0.9rem;box-sizing:border-box;margin-bottom:0.75rem">
-        <button @click="$store.app.sessionLogin(loginUser, loginPass)" style="width:100%;padding:0.6rem;border-radius:6px;border:none;background:var(--accent,#7c3aed);color:#fff;font-weight:600;cursor:pointer;font-size:0.9rem">Sign In</button>
-      </div>
-    </template>
-    <!-- API key mode -->
-    <template x-if="$store.app.authMode === 'apikey'">
-      <div>
-        <h3 style="margin:0 0 0.5rem;font-size:1.1rem">API Key Required</h3>
-        <p style="color:var(--text-dim,#888);font-size:0.85rem;margin:0 0 0.5rem">This instance requires an API key. Enter the key from your <code>config.toml</code>.</p>
-        <p style="color:var(--text-dim,#666);font-size:0.75rem;margin:0 0 1rem">Add <code style="color:var(--accent-light,#a78bfa);background:var(--bg,#111);padding:1px 4px;border-radius:2px">api_key = "your-key"</code> at the <strong>top</strong> of <code>~/.openfang/config.toml</code> (not under any [section]).</p>
-        <input type="password" x-model="apiKeyInput" placeholder="Enter API key..." @keydown.enter="$store.app.submitApiKey(apiKeyInput)" style="width:100%;padding:0.6rem;border-radius:6px;border:1px solid var(--border,#333);background:var(--bg-input,#151520);color:var(--text,#e0e0e0);font-size:0.9rem;box-sizing:border-box;margin-bottom:0.75rem">
-        <button @click="$store.app.submitApiKey(apiKeyInput)" style="width:100%;padding:0.6rem;border-radius:6px;border:none;background:var(--accent,#7c3aed);color:#fff;font-weight:600;cursor:pointer;font-size:0.9rem">Unlock Dashboard</button>
+        <div style="display:flex;gap:0.5rem;margin-bottom:1rem">
+          <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': authTab === 'login' }" @click="authTab = 'login'" style="flex:1">로그인</button>
+          <button class="btn btn-ghost btn-sm" :class="{ 'btn-primary': authTab === 'signup' }" @click="authTab = 'signup'" style="flex:1">회원가입</button>
+        </div>
+
+        <div x-show="authTab === 'login'">
+          <h3 style="margin:0 0 0.5rem;font-size:1.1rem">로그인</h3>
+          <p style="color:var(--text-dim,#888);font-size:0.85rem;margin:0 0 0.5rem">대시보드 사용자명과 비밀번호로 로그인하세요.</p>
+          <p x-show="!$store.app.authConfigured" style="color:var(--warning,#f59e0b);font-size:0.8rem;margin:0 0 1rem">대시보드 계정이 아직 없습니다. 서버 관리자라면 `openfang auth add-user`로 첫 관리자 계정을 먼저 만든 뒤, 일반 사용자는 회원가입 탭에서 신청하세요.</p>
+          <input type="text" x-model="loginUser" placeholder="사용자명" autocomplete="username" style="width:100%;padding:0.7rem 0.75rem;border-radius:8px;border:1px solid var(--border-light);background:var(--surface3);color:var(--text);font-size:0.95rem;box-sizing:border-box;margin-bottom:0.5rem;caret-color:var(--accent);-webkit-text-fill-color:var(--text)">
+          <input type="password" x-model="loginPass" placeholder="비밀번호" autocomplete="current-password" @keydown.enter="$store.app.sessionLogin(loginUser, loginPass)" style="width:100%;padding:0.7rem 0.75rem;border-radius:8px;border:1px solid var(--border-light);background:var(--surface3);color:var(--text);font-size:0.95rem;box-sizing:border-box;margin-bottom:0.75rem;caret-color:var(--accent);-webkit-text-fill-color:var(--text)">
+          <button @click="$store.app.sessionLogin(loginUser, loginPass)" style="width:100%;padding:0.6rem;border-radius:6px;border:none;background:var(--accent,#7c3aed);color:#fff;font-weight:600;cursor:pointer;font-size:0.9rem">로그인</button>
+        </div>
+
+        <div x-show="authTab === 'signup'">
+          <h3 style="margin:0 0 0.5rem;font-size:1.1rem">회원가입</h3>
+          <p style="color:var(--text-dim,#888);font-size:0.85rem;margin:0 0 0.5rem">이름과 비밀번호를 입력하면 관리자가 승인할 때까지 대기합니다.</p>
+          <input type="text" x-model="signupUser" placeholder="사용자명" autocomplete="username" style="width:100%;padding:0.7rem 0.75rem;border-radius:8px;border:1px solid var(--border-light);background:var(--surface3);color:var(--text);font-size:0.95rem;box-sizing:border-box;margin-bottom:0.5rem;caret-color:var(--accent);-webkit-text-fill-color:var(--text)">
+          <input type="password" x-model="signupPass" placeholder="비밀번호" autocomplete="new-password" @keydown.enter="$store.app.sessionSignup(signupUser, signupPass)" style="width:100%;padding:0.7rem 0.75rem;border-radius:8px;border:1px solid var(--border-light);background:var(--surface3);color:var(--text);font-size:0.95rem;box-sizing:border-box;margin-bottom:0.75rem;caret-color:var(--accent);-webkit-text-fill-color:var(--text)">
+          <button @click="$store.app.sessionSignup(signupUser, signupPass)" style="width:100%;padding:0.6rem;border-radius:6px;border:none;background:var(--accent,#0ea5e9);color:#fff;font-weight:600;cursor:pointer;font-size:0.9rem">가입 신청</button>
+        </div>
       </div>
     </template>
   </div>
@@ -41,7 +46,7 @@
       </div>
       <div class="theme-switcher">
         <button class="theme-opt" :class="{ active: themeMode === 'light' }" @click="setTheme('light')" title="Light">&#9788;</button>
-        <button class="theme-opt" :class="{ active: themeMode === 'system' }" @click="setTheme('system')" title="System">&#9675;</button>
+        <button class="theme-opt" :class="{ active: themeMode === 'system' }" @click="setTheme('system')" title="시스템">&#9675;</button>
         <button class="theme-opt" :class="{ active: themeMode === 'dark' }" @click="setTheme('dark')" title="Dark">&#9790;</button>
       </div>
     </div>
@@ -56,84 +61,84 @@
     </div>
 
     <div class="sidebar-nav" role="navigation" aria-label="Main navigation">
-      <!-- Overview — primary action as first screen -->
+      <!-- 개요 — primary action as first screen -->
             <a class="nav-item" :class="{ active: page === 'overview' }" @click="navigate('overview')" :aria-current="page === 'overview' ? 'page' : false" style="margin-bottom: 4px;">
               <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg></span>
-              <span class="nav-label">Overview</span>
+              <span class="nav-label">개요</span>
             </a>
 
-      <!-- Agents -->
-      <div class="nav-section" x-data="{ collapsed: false }" aria-label="Agents">
+      <!-- 에이전트 -->
+      <div class="nav-section" x-data="{ collapsed: false }" aria-label="에이전트">
         <div class="nav-section-title" @click="collapsed = !collapsed">
-          <span class="nav-label">Agents</span>
+          <span class="nav-label">에이전트</span>
           <span class="nav-section-chevron" :style="collapsed ? '' : 'transform:rotate(90deg)'">&rsaquo;</span>
         </div>
         <!-- x-show + x-cloak: Firefox-safe replacement for nested <template x-if> which has render quirks. -->
         <div x-show="!collapsed" x-cloak x-transition>
             <a class="nav-item" :class="{ active: page === 'agents' }" @click="navigate('agents')" :aria-current="page === 'agents' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
-              <span class="nav-label">Chat</span>
+              <span class="nav-label">채팅</span>
             </a>
             <a class="nav-item" :class="{ active: page === 'sessions' }" @click="navigate('sessions')" :aria-current="page === 'sessions' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m12 2-10 5 10 5 10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg></span>
-              <span class="nav-label">Sessions</span>
+              <span class="nav-label">세션</span>
             </a>
             <a class="nav-item" :class="{ active: page === 'approvals' }" @click="navigate('approvals')" :aria-current="page === 'approvals' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg></span>
-              <span class="nav-label">Approvals</span>
+              <span class="nav-label">승인</span>
               <span class="badge badge-warn" x-show="$store.app.pendingApprovalCount > 0" x-text="$store.app.pendingApprovalCount"></span>
             </a>
             <a class="nav-item" :class="{ active: page === 'comms' }" @click="navigate('comms')" :aria-current="page === 'comms' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z"/></svg></span>
-              <span class="nav-label">Comms</span>
+              <span class="nav-label">연결</span>
             </a>
         </div>
       </div>
 
-      <!-- Automation -->
-      <div class="nav-section" x-data="{ collapsed: false }" aria-label="Automation">
+      <!-- 자동화 -->
+      <div class="nav-section" x-data="{ collapsed: false }" aria-label="자동화">
         <div class="nav-section-title" @click="collapsed = !collapsed">
-          <span class="nav-label">Automation</span>
+          <span class="nav-label">자동화</span>
           <span class="nav-section-chevron" :style="collapsed ? '' : 'transform:rotate(90deg)'">&rsaquo;</span>
         </div>
         <div x-show="!collapsed" x-cloak x-transition>
             <a class="nav-item" :class="{ active: page === 'workflows' }" @click="navigate('workflows')" :aria-current="page === 'workflows' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M6 3v12M18 9a9 9 0 0 1-9 9"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></svg></span>
-              <span class="nav-label">Workflows</span>
+              <span class="nav-label">워크플로</span>
             </a>
             <a class="nav-item" :class="{ active: page === 'scheduler' }" @click="navigate('scheduler')" :aria-current="page === 'scheduler' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span>
-              <span class="nav-label">Scheduler</span>
+              <span class="nav-label">스케줄러</span>
             </a>
         </div>
       </div>
 
-      <!-- Extensions -->
-      <div class="nav-section" x-data="{ collapsed: false }" aria-label="Extensions">
+      <!-- 확장 -->
+      <div class="nav-section" x-data="{ collapsed: false }" aria-label="확장">
         <div class="nav-section-title" @click="collapsed = !collapsed">
-          <span class="nav-label">Extensions</span>
+          <span class="nav-label">확장</span>
           <span class="nav-section-chevron" :style="collapsed ? '' : 'transform:rotate(90deg)'">&rsaquo;</span>
         </div>
         <div x-show="!collapsed" x-cloak x-transition>
             <a class="nav-item" :class="{ active: page === 'channels' }" @click="navigate('channels')" :aria-current="page === 'channels' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3l-2 18M16 3l-2 18"/></svg></span>
-              <span class="nav-label">Channels</span>
+              <span class="nav-label">채널</span>
             </a>
             <a class="nav-item" :class="{ active: page === 'skills' }" @click="navigate('skills')" :aria-current="page === 'skills' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg></span>
-              <span class="nav-label">Skills</span>
+              <span class="nav-label">스킬</span>
             </a>
             <a class="nav-item" :class="{ active: page === 'hands' }" @click="navigate('hands')" :aria-current="page === 'hands' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v6"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.7-2.4L3.4 16a2 2 0 0 1 3.2-2.4L8 15"/></svg></span>
-              <span class="nav-label">Hands</span>
+              <span class="nav-label">핸즈</span>
             </a>
         </div>
       </div>
 
-      <!-- Monitor -->
-      <div class="nav-section" x-data="{ collapsed: false }" aria-label="Monitor">
+      <!-- 모니터링 -->
+      <div class="nav-section" x-data="{ collapsed: false }" aria-label="모니터링">
         <div class="nav-section-title" @click="collapsed = !collapsed">
-          <span class="nav-label">Monitor</span>
+          <span class="nav-label">모니터링</span>
           <span class="nav-section-chevron" :style="collapsed ? '' : 'transform:rotate(90deg)'">&rsaquo;</span>
         </div>
         <div x-show="!collapsed" x-cloak x-transition>
@@ -148,29 +153,32 @@
         </div>
       </div>
 
-      <!-- System -->
-      <div class="nav-section" x-data="{ collapsed: false }" aria-label="System">
+      <!-- 시스템 -->
+      <div class="nav-section" x-data="{ collapsed: false }" aria-label="시스템">
         <div class="nav-section-title" @click="collapsed = !collapsed">
-          <span class="nav-label">System</span>
+          <span class="nav-label">시스템</span>
           <span class="nav-section-chevron" :style="collapsed ? '' : 'transform:rotate(90deg)'">&rsaquo;</span>
         </div>
         <div x-show="!collapsed" x-cloak x-transition>
             <a class="nav-item" :class="{ active: page === 'runtime' }" @click="navigate('runtime')" :aria-current="page === 'runtime' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
-              <span class="nav-label">Runtime</span>
+              <span class="nav-label">런타임</span>
             </a>
             <a class="nav-item" :class="{ active: page === 'settings' }" @click="navigate('settings')" :aria-current="page === 'settings' ? 'page' : false">
               <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/><path d="M1 14h6M9 8h6M17 16h6"/></svg></span>
-              <span class="nav-label">Settings</span>
+              <span class="nav-label">설정</span>
             </a>
         </div>
       </div>
     </div>
 
     <div class="sidebar-footer">
-      <div x-show="$store.app.sessionUser" style="padding:4px 16px;display:flex;align-items:center;justify-content:space-between">
-        <span class="text-xs text-dim" x-text="$store.app.sessionUser" style="letter-spacing:0.5px"></span>
-        <button @click="$store.app.sessionLogout()" class="btn btn-ghost btn-sm" style="font-size:11px;padding:2px 8px;opacity:0.7" title="Sign out">Logout</button>
+      <div x-show="$store.app.sessionUser" style="padding:4px 16px;display:flex;align-items:center;justify-content:space-between;gap:6px">
+        <span class="text-xs text-dim" x-text="$store.app.sessionUser" style="letter-spacing:0.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+        <div style="display:flex;gap:6px;flex-shrink:0">
+          <button @click="$store.app.clearApiKey()" class="btn btn-ghost btn-sm" style="font-size:11px;padding:2px 8px;opacity:0.7" title="Clear saved API key">키 삭제</button>
+          <button @click="$store.app.sessionLogout()" class="btn btn-ghost btn-sm" style="font-size:11px;padding:2px 8px;opacity:0.7" title="Sign out">로그아웃</button>
+        </div>
       </div>
       <div class="sidebar-label text-xs text-dim" style="padding:0 16px 4px;letter-spacing:0.5px">Ctrl+K agents | Ctrl+N new</div>
     </div>
@@ -186,11 +194,11 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
 
-    <!-- Page: Overview -->
+    <!-- Page: 개요 -->
     <template x-if="page === 'overview'">
-      <div x-data="overviewPage" x-init="loadOverview().then(() => startAutoRefresh())" @page-leave.window="stopAutoRefresh()">
+      <div x-data="overviewPage" x-init="load개요().then(() => startAutoRefresh())" @page-leave.window="stopAutoRefresh()">
         <div class="page-header">
-          <h2>Overview</h2>
+          <h2>개요</h2>
           <div class="flex items-center gap-2">
             <span class="health-indicator" :class="health.status === 'ok' ? 'health-ok' : 'health-down'" x-text="health.status === 'ok' ? 'Healthy' : 'Unreachable'"></span>
             <button class="btn btn-ghost btn-sm" @click="silentRefresh()" title="Refresh" style="padding:4px 8px">
@@ -217,9 +225,9 @@
             </div>
             <h3 style="color:var(--error)">Connection Error</h3>
             <p class="text-xs text-dim" x-text="loadError"></p>
-            <button class="btn btn-primary btn-sm" @click="loadData()" style="margin-top:8px">Retry</button>
+            <button class="btn btn-primary btn-sm" @click="loadData()" style="margin-top:8px">다시 시도</button>
           </div>
-          <!-- Setup Checklist -->
+          <!-- 설정됨up Checklist -->
           <div class="setup-checklist" x-show="!loading && !loadError && setupProgress < 100 && !checklistDismissed" style="animation:slideUp 0.3s var(--ease-spring)">
             <div class="card" style="border-left:4px solid var(--accent)">
               <div class="flex justify-between items-center mb-2">
@@ -228,7 +236,7 @@
                   <div class="text-xs text-dim" x-text="setupDoneCount + ' of 5 steps completed'"></div>
                 </div>
                 <div class="flex gap-2">
-                  <button class="btn btn-primary btn-sm" @click="location.hash='wizard'">Setup Wizard</button>
+                  <button class="btn btn-primary btn-sm" @click="location.hash='wizard'">설정 마법사</button>
                   <button class="btn btn-ghost btn-sm" @click="dismissChecklist()">Dismiss</button>
                 </div>
               </div>
@@ -252,9 +260,9 @@
           <!-- Onboarding banner -->
           <div class="onboarding-banner" x-show="!loading && !loadError && $store.app.showOnboarding && checklistDismissed">
             <h3>Welcome to OpenFang</h3>
-            <p style="font-size:12px;color:var(--text-dim)">Get started quickly with the guided Setup Wizard, or configure manually:</p>
+            <p style="font-size:12px;color:var(--text-dim)">Get started quickly with the guided 설정 마법사, or configure manually:</p>
             <div class="flex gap-2">
-              <button class="btn btn-primary" @click="location.hash='wizard'">Launch Setup Wizard</button>
+              <button class="btn btn-primary" @click="location.hash='wizard'">Launch 설정 마법사</button>
               <button class="btn btn-ghost" @click="location.hash='settings'">Configure Manually</button>
               <button class="btn btn-ghost" @click="$store.app.dismissOnboarding()">Dismiss</button>
             </div>
@@ -270,7 +278,7 @@
                 </div>
                 <div>
                   <div class="stat-value" :class="(status.agent_count || 0) > 0 ? 'stat-value-success' : ''" x-text="status.agent_count || 0"></div>
-                  <div class="stat-label">Agents Running</div>
+                  <div class="stat-label">에이전트 Running</div>
                 </div>
               </div>
             </div>
@@ -313,11 +321,11 @@
           <div class="stats-row animate-entry stagger-5" style="margin-bottom:16px">
             <div class="stat-card" @click="location.hash='channels'" style="cursor:pointer">
               <div class="stat-value" style="font-size:18px" x-text="channels.length"></div>
-              <div class="stat-label">Channels</div>
+              <div class="stat-label">채널</div>
             </div>
             <div class="stat-card" @click="location.hash='skills'" style="cursor:pointer">
               <div class="stat-value" style="font-size:18px" x-text="skillCount"></div>
-              <div class="stat-label">Skills</div>
+              <div class="stat-label">스킬</div>
             </div>
             <div class="stat-card">
               <div class="stat-value" style="font-size:18px" x-text="connectedMcp.length"></div>
@@ -353,11 +361,11 @@
           </div>
 
           <div class="overview-grid">
-            <!-- System Health -->
+            <!-- 시스템 Health -->
             <div class="card">
               <div class="card-header">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;margin-right:4px;vertical-align:-2px"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-                System Health
+                시스템 Health
               </div>
               <div class="detail-grid" style="margin-top:8px">
                 <div class="detail-row"><span class="detail-label">Status</span><span class="badge" :class="health.status === 'ok' ? 'badge-running' : 'badge-crashed'" x-text="health.status || 'unknown'"></span></div>
@@ -367,11 +375,11 @@
               </div>
             </div>
 
-            <!-- Security Systems -->
+            <!-- Security 시스템s -->
             <div class="card">
               <div class="card-header">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--success)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;margin-right:4px;vertical-align:-2px"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                Security Systems
+                Security 시스템s
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">
                 <span class="badge badge-success" style="font-size:9px;padding:2px 8px">Merkle Audit</span>
@@ -387,11 +395,11 @@
               <div class="text-xs text-dim" style="margin-top:8px">9 defense-in-depth systems active</div>
             </div>
 
-            <!-- Connected Channels -->
+            <!-- Connected 채널 -->
             <div class="card" x-show="channels.length">
               <div class="card-header">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;margin-right:4px;vertical-align:-2px"><path d="M4 9h16M4 15h16M10 3l-2 18M16 3l-2 18"/></svg>
-                Connected Channels
+                Connected 채널
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px">
                 <template x-for="ch in channels" :key="ch.name">
@@ -419,9 +427,9 @@
             </div>
           </div>
 
-          <!-- Quick Actions -->
+          <!-- Quick 작업 -->
           <div class="card mt-4" style="background:var(--bg-elevated)">
-            <div class="card-header" style="margin-bottom:8px">Quick Actions</div>
+            <div class="card-header" style="margin-bottom:8px">Quick 작업</div>
             <div style="display:flex;flex-wrap:wrap;gap:8px">
               <button class="btn btn-ghost btn-sm" @click="location.hash='agents'" style="display:flex;align-items:center;gap:4px">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>
@@ -429,7 +437,7 @@
               </button>
               <button class="btn btn-ghost btn-sm" @click="location.hash='skills'" style="display:flex;align-items:center;gap:4px">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
-                Browse Skills
+                Browse 스킬
               </button>
               <button class="btn btn-ghost btn-sm" @click="location.hash='channels'" style="display:flex;align-items:center;gap:4px">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9h16M4 15h16M10 3l-2 18M16 3l-2 18"/></svg>
@@ -441,7 +449,7 @@
               </button>
               <button class="btn btn-ghost btn-sm" @click="location.hash='settings'" style="display:flex;align-items:center;gap:4px">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/><path d="M1 14h6M9 8h6M17 16h6"/></svg>
-                Settings
+                설정
               </button>
             </div>
           </div>
@@ -463,7 +471,7 @@
                     <div style="min-width:0;flex:1">
                       <div style="display:flex;align-items:center;gap:6px">
                         <span class="badge" :class="actionBadgeClass(e.action)" style="font-size:9px;padding:1px 6px" x-text="friendlyAction(e.action)"></span>
-                        <span class="text-xs text-dim truncate" style="max-width:100px" x-text="agentName(e.agent_id)" :title="e.agent_id"></span>
+                        <span class="text-xs text-dim truncate" style="max-width:100px" x-text="agent이름(e.agent_id)" :title="e.agent_id"></span>
                       </div>
                       <div class="text-xs text-dim truncate" style="margin-top:2px;max-width:300px" x-show="e.detail" x-text="e.detail" :title="e.detail"></div>
                     </div>
@@ -482,11 +490,11 @@
               </div>
               <h3 style="color:var(--text-secondary);margin-bottom:4px">No Recent Activity</h3>
               <p class="text-xs text-dim">Activity will appear here once agents start processing.</p>
-              <button class="btn btn-primary btn-sm" @click="location.hash='agents'" style="margin-top:12px">Chat with an Agent</button>
+              <button class="btn btn-primary btn-sm" @click="location.hash='agents'" style="margin-top:12px">채팅 with an Agent</button>
             </div>
           </div>
 
-          <!-- Quick Actions -->
+          <!-- Quick 작업 -->
           <div class="animate-entry stagger-6" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));gap:12px;margin-top:20px">
             <div class="quick-action-card" @click="location.hash='agents'">
               <div class="quick-action-icon" style="background:var(--accent-subtle)">
@@ -503,7 +511,7 @@
               </div>
               <div>
                 <div class="quick-action-label">Configure Provider</div>
-                <div class="quick-action-desc">Set up an LLM provider</div>
+                <div class="quick-action-desc">LLM 공급자 설정</div>
               </div>
             </div>
             <div class="quick-action-card" @click="location.hash='skills'">
@@ -511,7 +519,7 @@
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--info)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
               </div>
               <div>
-                <div class="quick-action-label">Browse Skills</div>
+                <div class="quick-action-label">Browse 스킬</div>
                 <div class="quick-action-desc">Explore available skills</div>
               </div>
             </div>
@@ -522,17 +530,17 @@
       </div>
     </template>
 
-    <!-- Page: Agents -->
+    <!-- Page: 에이전트 -->
     <template x-if="page === 'agents'">
-      <div x-data="agentsPage" @close-chat.window="closeChat()">
+      <div x-data="agentsPage" @close-chat.window="close채팅()">
 
-        <!-- MODE 1: Inline Chat (agent selected) -->
-        <template x-if="activeChatAgent">
+        <!-- MODE 1: Inline 채팅 (agent selected) -->
+        <template x-if="active채팅Agent">
           <div x-data="chatPage" class="chat-wrapper">
-            <!-- Chat header with back button -->
+            <!-- 채팅 header with back button -->
             <div class="page-header" x-show="currentAgent">
               <div class="flex items-center gap-2" style="min-width:0">
-                <button class="btn btn-ghost btn-sm" @click="$dispatch('close-chat')" title="Back to Agents" style="padding:4px 8px;margin-right:4px">
+                <button class="btn btn-ghost btn-sm" @click="$dispatch('close-chat')" title="Back to 에이전트" style="padding:4px 8px;margin-right:4px">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
                 </button>
                 <span x-show="currentAgent && currentAgent.identity && currentAgent.identity.emoji" x-text="currentAgent && currentAgent.identity && currentAgent.identity.emoji" style="font-size:20px;line-height:1"></span>
@@ -552,13 +560,13 @@
                 <span class="queue-badge" x-show="messageQueue.length > 0" x-text="'+' + messageQueue.length + ' queued'"></span>
                 <!-- Session switcher -->
                 <div style="position:relative">
-                  <button class="btn btn-ghost btn-sm" @click="sessionsOpen = !sessionsOpen" title="Sessions" style="position:relative">
+                  <button class="btn btn-ghost btn-sm" @click="sessionsOpen = !sessionsOpen" title="세션" style="position:relative">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
                     <span class="session-count-badge" x-show="sessions.length > 1" x-text="sessions.length"></span>
                   </button>
                   <div class="session-dropdown" x-show="sessionsOpen" @click.outside="sessionsOpen = false" x-transition>
                     <div class="session-dropdown-header">
-                      <span class="text-xs font-bold">Sessions</span>
+                      <span class="text-xs font-bold">세션</span>
                       <button class="btn btn-ghost btn-sm" @click="createSession()" style="padding:2px 6px;font-size:11px">+ New</button>
                     </div>
                     <template x-for="s in sessions" :key="s.session_id">
@@ -599,7 +607,7 @@
                 <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:32px;opacity:0.8">
                   <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--text-dim)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:16px;opacity:0.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                   <h3 style="margin:0 0 8px;font-size:16px;font-weight:600">Select an agent to start chatting</h3>
-                  <p class="text-dim" style="font-size:13px;max-width:320px">Choose an agent from the sidebar or go to the Agents tab to create a new one.</p>
+                  <p class="text-dim" style="font-size:13px;max-width:320px">Choose an agent from the sidebar or go to the 에이전트 tab to create a new one.</p>
                 </div>
               </template>
               <!-- Message list -->
@@ -766,7 +774,7 @@
                   <div style="position:relative" x-show="currentAgent" @click.outside="showModelSwitcher = false" @keydown.escape.window="showModelSwitcher = false">
                     <button class="model-switcher-btn" @click="toggleModelSwitcher()" :disabled="sending" title="Switch model (Ctrl+M)">
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
-                      <span class="model-switcher-label" x-text="modelDisplayName || 'Model'"></span>
+                      <span class="model-switcher-label" x-text="modelDisplay이름 || 'Model'"></span>
                       <svg class="model-switcher-chevron" :class="{'open': showModelSwitcher}" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
                     </button>
                     <!-- Dropdown -->
@@ -827,19 +835,19 @@
         </template>
 
         <!-- MODE 2: Agent picker + Templates (no agent chatting) -->
-        <div x-show="!activeChatAgent" class="chat-wrapper">
+        <div x-show="!active채팅Agent" class="chat-wrapper">
         <div class="page-header">
-          <h2>Chat</h2>
+          <h2>채팅</h2>
           <div class="flex gap-2">
             <button class="btn btn-ghost btn-sm" x-show="agents.length" @click="openSpawnWizard()">+ New Agent</button>
-            <button class="btn btn-danger btn-sm" x-show="agents.length > 1" @click="killAllAgents()">Stop All</button>
+            <button class="btn btn-danger btn-sm" x-show="agents.length > 1" @click="killAll에이전트()">Stop All</button>
           </div>
         </div>
         <div class="page-body" style="overflow-y:auto;padding:24px">
 
           <!-- Running agents — click to chat -->
           <div x-show="agents.length" style="margin-bottom:28px">
-            <div class="text-sm font-bold mb-2" style="color:var(--text-dim);letter-spacing:0.5px;font-size:11px;text-transform:uppercase">Your Agents</div>
+            <div class="text-sm font-bold mb-2" style="color:var(--text-dim);letter-spacing:0.5px;font-size:11px;text-transform:uppercase">Your 에이전트</div>
             <div style="display:flex;flex-wrap:wrap;gap:10px">
               <template x-for="agent in agents" :key="agent.id">
                 <div class="agent-chip" @click="chatWithAgent(agent)" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 18px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);transition:all 0.2s var(--ease-spring, ease);min-width:200px;box-shadow:var(--shadow-xs)" @mouseenter="$el.style.borderColor='var(--accent)';$el.style.transform='translateY(-2px)';$el.style.boxShadow='var(--shadow-md)'" @mouseleave="$el.style.borderColor='var(--border)';$el.style.transform='';$el.style.boxShadow='var(--shadow-xs)'">
@@ -869,7 +877,7 @@
 
           <!-- Quick-start templates — spawn + chat in one click -->
           <div>
-            <div class="text-sm font-bold mb-2" style="color:var(--text-dim);letter-spacing:0.5px;font-size:11px;text-transform:uppercase" x-text="agents.length ? 'Or Start a New Agent' : 'Start Chatting'"></div>
+            <div class="text-sm font-bold mb-2" style="color:var(--text-dim);letter-spacing:0.5px;font-size:11px;text-transform:uppercase" x-text="agents.length ? 'Or Start a New Agent' : 'Start 채팅ting'"></div>
             <div class="card-grid">
               <template x-for="t in builtinTemplates" :key="t.name">
                 <div class="card" style="cursor:pointer" @click="t.manifest_toml ? spawnFromTemplate(t) : spawnBuiltin(t)">
@@ -985,7 +993,7 @@
                     </div>
                   </div>
                   <div class="flex gap-2 mt-4">
-                    <button class="btn btn-primary" @click="chatWithAgent(detailAgent); showDetailModal = false">Chat</button>
+                    <button class="btn btn-primary" @click="chatWithAgent(detailAgent); showDetailModal = false">채팅</button>
                     <button class="btn btn-ghost" @click="cloneAgent(detailAgent)">Clone</button>
                     <button class="btn btn-ghost" @click="clearHistory(detailAgent)">Clear History</button>
                     <button class="btn btn-danger" @click="killAgent(detailAgent)">Stop</button>
@@ -1008,20 +1016,20 @@
                   <div x-show="editingFile">
                     <div class="flex justify-between items-center mb-2">
                       <span class="font-bold font-mono" x-text="editingFile"></span>
-                      <button class="btn btn-ghost btn-sm" @click="closeFileEditor()">&larr; Back</button>
+                      <button class="btn btn-ghost btn-sm" @click="closeFile수정or()">&larr; Back</button>
                     </div>
                     <textarea class="file-editor" x-model="fileContent" style="width:100%;height:280px;resize:vertical"></textarea>
                     <div class="flex gap-2 mt-2">
                       <button class="btn btn-primary btn-sm" @click="saveFile()" :disabled="fileSaving"><span x-show="!fileSaving">Save</span><span x-show="fileSaving">Saving...</span></button>
-                      <button class="btn btn-ghost btn-sm" @click="closeFileEditor()">Cancel</button>
+                      <button class="btn btn-ghost btn-sm" @click="closeFile수정or()">Cancel</button>
                     </div>
                   </div>
                 </div>
 
                 <!-- Tab: Config (inline editable) -->
                 <div x-show="detailTab === 'config'">
-                  <div class="form-group"><label>Name</label><input class="form-input" x-model="configForm.name"></div>
-                  <div class="form-group"><label>System Prompt</label><textarea class="form-textarea" x-model="configForm.system_prompt" style="height:80px"></textarea></div>
+                  <div class="form-group"><label>이름</label><input class="form-input" x-model="configForm.name"></div>
+                  <div class="form-group"><label>시스템 Prompt</label><textarea class="form-textarea" x-model="configForm.system_prompt" style="height:80px"></textarea></div>
                   <div class="form-group"><label>Emoji</label>
                     <div class="emoji-grid">
                       <template x-for="em in emojiOptions" :key="em">
@@ -1119,10 +1127,10 @@
                     </template>
                   </div>
 
-                  <!-- Step 1: Name + Identity -->
+                  <!-- Step 1: 이름 + Identity -->
                   <div x-show="spawnStep === 1">
                     <div class="form-group">
-                      <label>Agent Name</label>
+                      <label>Agent 이름</label>
                       <input class="form-input" x-model="spawnForm.name" placeholder="my-agent" @keydown.enter="if(!$event.isComposing && $event.keyCode !== 229) nextStep()">
                     </div>
                     <div class="form-group">
@@ -1178,7 +1186,7 @@
                       <input class="form-input" x-model="spawnForm.model" placeholder="e.g. llama-3.3-70b-versatile">
                     </div>
                     <div class="form-group">
-                      <label>System Prompt</label>
+                      <label>시스템 Prompt</label>
                       <textarea class="form-textarea" x-model="spawnForm.systemPrompt" placeholder="You are a helpful assistant."></textarea>
                     </div>
                   </div>
@@ -1205,8 +1213,8 @@
                         <option value="minimal">Minimal &mdash; Read-only file access</option>
                         <option value="coding">Coding &mdash; Files + shell + web fetch</option>
                         <option value="research">Research &mdash; Web search + file read/write</option>
-                        <option value="messaging">Messaging &mdash; Agents + memory access</option>
-                        <option value="automation">Automation &mdash; All tools except custom</option>
+                        <option value="messaging">Messaging &mdash; 에이전트 + memory access</option>
+                        <option value="automation">자동화 &mdash; All tools except custom</option>
                         <option value="full" selected>Full &mdash; All 35+ tools</option>
                         <option value="custom">Custom (manual capabilities)</option>
                       </select>
@@ -1265,26 +1273,26 @@
             </div>
           </template>
 
-        </div><!-- /activeChatAgent picker wrapper -->
+        </div><!-- /active채팅Agent picker wrapper -->
       </div>
     </template>
 
-    <!-- Page: Approvals -->
+    <!-- Page: 승인 -->
     <template x-if="page === 'approvals'">
       <div x-data="approvalsPage()" x-init="init()">
         <div class="page-header">
-          <h2>Execution Approvals</h2>
+          <h2>Execution 승인</h2>
           <div class="flex items-center gap-2">
             <span class="badge badge-warn" x-show="pendingCount > 0" x-text="pendingCount + ' pending'"></span>
             <button class="btn btn-ghost btn-sm" @click="loadData()">Refresh</button>
           </div>
         </div>
         <div class="page-body">
-          <div x-show="loading" class="loading-state"><div class="spinner"></div><span>Loading...</span></div>
+          <div x-show="loading" class="loading-state"><div class="spinner"></div><span>불러오는 중...</span></div>
           <div x-show="!loading && loadError" class="error-state">
             <span class="error-icon">!</span>
             <p x-text="loadError"></p>
-            <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+            <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
           </div>
           <template x-if="!loading && !loadError">
             <div>
@@ -1323,11 +1331,11 @@
       </div>
     </template>
 
-    <!-- Page: Workflows -->
+    <!-- Page: 워크플로 -->
     <template x-if="page === 'workflows'">
       <div x-data="{ wfTab: 'list' }">
         <div class="page-header">
-          <h2>Workflows</h2>
+          <h2>워크플로</h2>
           <div class="flex gap-2">
             <button class="btn btn-ghost btn-sm" :class="{ active: wfTab === 'list' }" @click="wfTab = 'list'">List</button>
             <button class="btn btn-ghost btn-sm" :class="{ active: wfTab === 'builder' }" @click="wfTab = 'builder'">Visual Builder</button>
@@ -1337,18 +1345,19 @@
         <!-- Tab: List -->
         <template x-if="wfTab === 'list'">
         <div x-data="workflowsPage" style="display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden">
-        <div class="page-body" x-init="loadWorkflows()">
-          <div x-show="loading" class="loading-state"><div class="spinner"></div><span>Loading workflows...</span></div>
-          <div x-show="!loading && loadError" class="error-state">
+        <div class="page-body" x-init="load워크플로()">
+          <div x-show="fetching && !hasLoaded" class="text-xs text-dim" style="margin:8px 0 12px">워크플로 불러오는 중...</div>
+          <div x-show="fetching && hasLoaded" class="text-xs text-dim" style="margin-bottom:12px">워크플로 새로고침 중...</div>
+          <div x-show="loadError" class="error-state">
             <span class="error-icon">!</span>
             <p x-text="loadError"></p>
-            <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+            <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
           </div>
-          <div x-show="!loading && !loadError">
+          <div x-show="!loadError && (!fetching || hasLoaded)">
           <div class="card mb-4" style="border-left:3px solid var(--accent)">
-            <div class="font-bold" style="font-size:13px;margin-bottom:4px">What are Workflows?</div>
+            <div class="font-bold" style="font-size:13px;margin-bottom:4px">What are 워크플로?</div>
             <div class="text-sm text-dim" style="line-height:1.6">
-              Workflows chain multiple agents into automated pipelines. Each step runs an agent with a prompt template,
+              워크플로 chain multiple agents into automated pipelines. Each step runs an agent with a prompt template,
               passing output from one step as input to the next. Steps can run sequentially, fan out in parallel, loop, or branch conditionally.
               <br><span style="margin-top:4px;display:inline-block">Try the <strong style="color:var(--accent);cursor:pointer" @click="$dispatch('wf-switch-tab','builder')">Visual Builder</strong> to drag and drop workflow steps.</span>
             </div>
@@ -1358,7 +1367,7 @@
           </div>
           <div class="table-wrap" x-show="workflows.length">
             <table>
-              <thead><tr><th>Name</th><th>Steps</th><th>Created</th><th>Actions</th></tr></thead>
+              <thead><tr><th>이름</th><th>Steps</th><th>Created</th><th>작업</th></tr></thead>
               <tbody>
                 <template x-for="wf in workflows" :key="wf.id">
                   <tr>
@@ -1367,9 +1376,9 @@
                     <td class="text-xs" x-text="new Date(wf.created_at).toLocaleDateString()"></td>
                     <td>
                       <button class="btn btn-primary btn-sm" @click="showRunModal(wf)">Run</button>
-                      <button class="btn btn-ghost btn-sm" @click="showEditModal(wf)">Edit</button>
+                      <button class="btn btn-ghost btn-sm" @click="show수정Modal(wf)">수정</button>
                       <button class="btn btn-ghost btn-sm" @click="viewRuns(wf)">History</button>
-                      <button class="btn btn-danger btn-sm" @click="deleteWorkflow(wf)">Delete</button>
+                      <button class="btn btn-danger btn-sm" @click="deleteWorkflow(wf)">삭제</button>
                     </td>
                   </tr>
                 </template>
@@ -1390,7 +1399,7 @@
             <div class="modal-overlay" @click.self="showCreateModal = false" @keydown.escape.window="showCreateModal = false">
               <div class="modal">
                 <div class="modal-header"><h3>Create Workflow</h3><button class="modal-close" @click="showCreateModal = false">&times;</button></div>
-                <div class="form-group"><label>Name</label><input class="form-input" x-model="newWf.name" placeholder="my-workflow"></div>
+                <div class="form-group"><label>이름</label><input class="form-input" x-model="newWf.name" placeholder="my-workflow"></div>
                 <div class="form-group"><label>Description</label><input class="form-input" x-model="newWf.description" placeholder="What does this workflow do?"></div>
                 <div class="mb-4">
                   <div class="form-group" style="margin:0"><label>Steps</label></div>
@@ -1434,12 +1443,12 @@
               </div>
             </div>
           </template>
-          <!-- Edit modal -->
+          <!-- 수정 modal -->
           <template x-if="editModal">
             <div class="modal-overlay" @click.self="editModal = null" @keydown.escape.window="editModal = null">
               <div class="modal">
-                <div class="modal-header"><h3 x-text="'Edit: ' + editModal.name"></h3><button class="modal-close" @click="editModal = null"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button></div>
-                <div class="form-group"><label>Name</label><input class="form-input" x-model="editWf.name" placeholder="Workflow name"></div>
+                <div class="modal-header"><h3 x-text="'수정: ' + editModal.name"></h3><button class="modal-close" @click="editModal = null"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button></div>
+                <div class="form-group"><label>이름</label><input class="form-input" x-model="editWf.name" placeholder="Workflow name"></div>
                 <div class="form-group"><label>Description</label><input class="form-input" x-model="editWf.description" placeholder="What does this workflow do?"></div>
                 <div class="mb-4">
                   <div class="form-group" style="margin:0"><label>Steps</label></div>
@@ -1489,7 +1498,7 @@
               <hr style="border-color:var(--border);margin:12px 0">
               <div class="text-xs text-dim mb-2">Workflow</div>
               <div class="form-group" style="margin-bottom:8px">
-                <input class="form-input" x-model="workflowName" placeholder="Workflow name" style="font-size:11px">
+                <input class="form-input" x-model="workflow이름" placeholder="Workflow name" style="font-size:11px">
               </div>
               <div class="form-group" style="margin-bottom:8px">
                 <input class="form-input" x-model="workflowDescription" placeholder="Description" style="font-size:11px">
@@ -1541,16 +1550,16 @@
             </div>
 
             <!-- Node editor panel (right sidebar) -->
-            <div class="wf-editor-panel" x-show="showNodeEditor && selectedNode" x-transition>
+            <div class="wf-editor-panel" x-show="showNode수정or && selectedNode" x-transition>
               <div class="wf-editor-header">
                 <span class="font-bold text-sm" x-text="selectedNode ? selectedNode.label : ''"></span>
-                <button class="btn btn-ghost btn-sm" @click="showNodeEditor = false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
+                <button class="btn btn-ghost btn-sm" @click="showNode수정or = false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
               </div>
               <template x-if="selectedNode">
                 <div>
                   <div class="form-group">
                     <label class="text-xs">Label</label>
-                    <input class="form-input" x-model="selectedNode.label" @input="applyNodeEdit()" style="font-size:11px">
+                    <input class="form-input" x-model="selectedNode.label" @input="applyNode수정()" style="font-size:11px">
                   </div>
 
                   <!-- Agent config -->
@@ -1558,7 +1567,7 @@
                     <div>
                       <div class="form-group">
                         <label class="text-xs">Agent</label>
-                        <select class="form-select" x-model="selectedNode.config.agent_name" @change="applyNodeEdit()" style="font-size:11px">
+                        <select class="form-select" x-model="selectedNode.config.agent_name" @change="applyNode수정()" style="font-size:11px">
                           <option value="">Select agent...</option>
                           <template x-for="a in agents" :key="a.id || a.name">
                             <option :value="a.name" x-text="a.name"></option>
@@ -1567,11 +1576,11 @@
                       </div>
                       <div class="form-group">
                         <label class="text-xs">Prompt Template</label>
-                        <textarea class="form-textarea" x-model="selectedNode.config.prompt" @input="applyNodeEdit()" style="font-size:11px;min-height:60px" placeholder="{{input}}"></textarea>
+                        <textarea class="form-textarea" x-model="selectedNode.config.prompt" @input="applyNode수정()" style="font-size:11px;min-height:60px" placeholder="{{input}}"></textarea>
                       </div>
                       <div class="form-group">
                         <label class="text-xs">Model (optional)</label>
-                        <input class="form-input" x-model="selectedNode.config.model" @input="applyNodeEdit()" style="font-size:11px" placeholder="Default model">
+                        <input class="form-input" x-model="selectedNode.config.model" @input="applyNode수정()" style="font-size:11px" placeholder="Default model">
                       </div>
                     </div>
                   </template>
@@ -1581,7 +1590,7 @@
                     <div>
                       <div class="form-group">
                         <label class="text-xs">Expression</label>
-                        <input class="form-input" x-model="selectedNode.config.expression" @input="applyNodeEdit()" style="font-size:11px" placeholder="output.contains('yes')">
+                        <input class="form-input" x-model="selectedNode.config.expression" @input="applyNode수정()" style="font-size:11px" placeholder="output.contains('yes')">
                       </div>
                       <div class="text-xs text-dim">Top port = true, bottom port = false</div>
                     </div>
@@ -1592,11 +1601,11 @@
                     <div>
                       <div class="form-group">
                         <label class="text-xs">Max Iterations</label>
-                        <input type="number" class="form-input" x-model.number="selectedNode.config.max_iterations" @input="applyNodeEdit()" style="font-size:11px" min="1" max="100">
+                        <input type="number" class="form-input" x-model.number="selectedNode.config.max_iterations" @input="applyNode수정()" style="font-size:11px" min="1" max="100">
                       </div>
                       <div class="form-group">
                         <label class="text-xs">Until (stop condition)</label>
-                        <input class="form-input" x-model="selectedNode.config.until" @input="applyNodeEdit()" style="font-size:11px" placeholder="output === 'done'">
+                        <input class="form-input" x-model="selectedNode.config.until" @input="applyNode수정()" style="font-size:11px" placeholder="output === 'done'">
                       </div>
                     </div>
                   </template>
@@ -1606,7 +1615,7 @@
                     <div>
                       <div class="form-group">
                         <label class="text-xs">Fan-out Count</label>
-                        <input type="number" class="form-input" x-model.number="selectedNode.config.fan_count" @input="applyNodeEdit()" style="font-size:11px" min="2" max="10">
+                        <input type="number" class="form-input" x-model.number="selectedNode.config.fan_count" @input="applyNode수정()" style="font-size:11px" min="2" max="10">
                       </div>
                     </div>
                   </template>
@@ -1616,7 +1625,7 @@
                     <div>
                       <div class="form-group">
                         <label class="text-xs">Strategy</label>
-                        <select class="form-select" x-model="selectedNode.config.strategy" @change="applyNodeEdit()" style="font-size:11px">
+                        <select class="form-select" x-model="selectedNode.config.strategy" @change="applyNode수정()" style="font-size:11px">
                           <option value="all">Wait for all</option>
                           <option value="first">First to finish</option>
                           <option value="majority">Majority vote</option>
@@ -1628,17 +1637,17 @@
                   <hr style="border-color:var(--border);margin:12px 0">
                   <div class="flex gap-2">
                     <button class="btn btn-ghost btn-sm" @click="duplicateNode(selectedNode)">Duplicate</button>
-                    <button class="btn btn-danger btn-sm" @click="deleteNode(selectedNode.id)">Delete</button>
+                    <button class="btn btn-danger btn-sm" @click="deleteNode(selectedNode.id)">삭제</button>
                   </div>
                 </div>
               </template>
             </div>
           </div>
 
-          <!-- Delete connection hint -->
+          <!-- 삭제 connection hint -->
           <div class="wf-conn-hint" x-show="selectedConnection" x-transition>
             <span class="text-xs">Connection selected</span>
-            <button class="btn btn-danger btn-sm" @click="deleteConnection(selectedConnection.id)">Delete Connection</button>
+            <button class="btn btn-danger btn-sm" @click="deleteConnection(selectedConnection.id)">삭제 Connection</button>
           </div>
 
           <!-- TOML Preview modal -->
@@ -1657,7 +1666,7 @@
             <div class="modal-overlay" @click.self="showSaveModal = false" @keydown.escape.window="showSaveModal = false">
               <div class="modal">
                 <div class="modal-header"><h3>Save Workflow</h3><button class="modal-close" @click="showSaveModal = false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button></div>
-                <div class="form-group"><label>Name</label><input class="form-input" x-model="workflowName" placeholder="my-workflow"></div>
+                <div class="form-group"><label>이름</label><input class="form-input" x-model="workflow이름" placeholder="my-workflow"></div>
                 <div class="form-group"><label>Description</label><input class="form-input" x-model="workflowDescription" placeholder="What does this workflow do?"></div>
                 <div class="text-xs text-dim mb-4" x-text="nodes.filter(function(n){return n.type!=='start'&&n.type!=='end'}).length + ' steps, ' + connections.length + ' connections'"></div>
                 <button class="btn btn-primary btn-block" @click="saveWorkflow()">Save</button>
@@ -1669,11 +1678,11 @@
       </div>
     </template>
 
-    <!-- Page: Scheduler -->
+    <!-- Page: 스케줄러 -->
     <template x-if="page === 'scheduler'">
       <div x-data="schedulerPage()">
         <div class="page-header">
-          <h2>Scheduler</h2>
+          <h2>스케줄러</h2>
           <div class="flex gap-2">
             <button class="btn btn-primary btn-sm" x-show="tab === 'jobs'" @click="showCreateForm = true">+ New Job</button>
           </div>
@@ -1697,7 +1706,7 @@
             <div x-show="!loading && loadError" class="error-state">
               <span class="error-icon">!</span>
               <p x-text="loadError"></p>
-              <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+              <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
             </div>
             <div x-show="!loading && !loadError">
               <!-- Explainer -->
@@ -1716,14 +1725,14 @@
                 <table>
                   <thead>
                     <tr>
-                      <th>Name</th>
+                      <th>이름</th>
                       <th>Schedule</th>
                       <th>Agent</th>
                       <th>Status</th>
                       <th>Delivery</th>
                       <th>Last Run</th>
                       <th>Next Run</th>
-                      <th>Actions</th>
+                      <th>작업</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1765,7 +1774,7 @@
                           <code style="font-size:11px;color:var(--accent)" x-text="job.cron"></code>
                           <div class="text-xs text-dim" x-text="describeCron(job.cron)"></div>
                         </td>
-                        <td class="truncate" style="max-width:120px" x-text="agentName(job.agent_id || job.agent)" :title="job.agent_id || job.agent"></td>
+                        <td class="truncate" style="max-width:120px" x-text="agent이름(job.agent_id || job.agent)" :title="job.agent_id || job.agent"></td>
                         <td>
                           <span class="badge" :class="job.enabled ? 'badge-success' : 'badge-dim'" x-text="job.enabled ? 'Active' : 'Paused'"></span>
                         </td>
@@ -1787,7 +1796,7 @@
                             </button>
                             <button class="btn btn-ghost btn-sm" @click="toggleJob(job)" x-text="job.enabled ? 'Pause' : 'Enable'"></button>
                             <button class="btn btn-ghost btn-sm" @click="toggleExpand(job)" x-text="expandedJobId === job.id ? 'Hide' : 'Details'"></button>
-                            <button class="btn btn-ghost btn-sm" @click="startEditTargets(job)">Targets</button>
+                            <button class="btn btn-ghost btn-sm" @click="start수정Targets(job)">Targets</button>
                             <button class="btn btn-danger btn-sm" @click="deleteJob(job)">Del</button>
                           </div>
                         </td>
@@ -1815,7 +1824,7 @@
                   </div>
 
                   <div class="form-group">
-                    <label>Job Name</label>
+                    <label>Job 이름</label>
                     <input class="form-input" x-model="newJob.name" placeholder="daily-report">
                   </div>
 
@@ -1839,11 +1848,11 @@
                     <label>Target Agent</label>
                     <select class="form-select" x-model="newJob.agent_id">
                       <option value="">Any available agent</option>
-                      <template x-for="a in availableAgents" :key="a.id">
+                      <template x-for="a in available에이전트" :key="a.id">
                         <option :value="a.id" x-text="a.name + ' (' + (a.model_provider || 'unknown') + ':' + (a.model_name || 'unknown') + ')'"></option>
                       </template>
                     </select>
-                    <div class="text-xs text-dim mt-1" x-show="!availableAgents.length">No agents running. <a href="#agents" style="color:var(--accent)">Spawn one first.</a></div>
+                    <div class="text-xs text-dim mt-1" x-show="!available에이전트.length">No agents running. <a href="#agents" style="color:var(--accent)">Spawn one first.</a></div>
                   </div>
 
                   <div class="form-group">
@@ -1965,27 +1974,27 @@
               </div>
             </template>
 
-            <!-- Edit Targets Modal -->
+            <!-- 수정 Targets Modal -->
             <template x-if="editingTargetsJobId">
-              <div class="modal-overlay" @click.self="cancelEditTargets()" @keydown.escape.window="cancelEditTargets()">
+              <div class="modal-overlay" @click.self="cancel수정Targets()" @keydown.escape.window="cancel수정Targets()">
                 <div class="modal">
                   <div class="modal-header">
-                    <h3>Edit Delivery Targets</h3>
-                    <button class="modal-close" @click="cancelEditTargets()">x</button>
+                    <h3>수정 Delivery Targets</h3>
+                    <button class="modal-close" @click="cancel수정Targets()">x</button>
                   </div>
                   <div class="form-group">
                     <div class="flex items-center justify-between" style="margin-bottom:6px">
                       <div class="text-xs text-dim">
                         Targets are replaced on save. Leave empty to remove all fan-out destinations.
                       </div>
-                      <button class="btn btn-ghost btn-sm" type="button" @click="addEditTarget()">+ Add target</button>
+                      <button class="btn btn-ghost btn-sm" type="button" @click="add수정Target()">+ Add target</button>
                     </div>
                     <div x-show="!editingTargets.length" class="text-xs text-dim">No targets configured.</div>
                     <template x-for="(t, ti) in editingTargets" :key="ti">
                       <div class="card" style="padding:8px;margin-bottom:6px">
                         <div class="flex items-center justify-between">
                           <span class="badge" :class="targetChipClass(t)" x-text="targetChipLabel(t)"></span>
-                          <button class="btn btn-ghost btn-sm" type="button" @click="removeEditTarget(ti)">Remove</button>
+                          <button class="btn btn-ghost btn-sm" type="button" @click="remove수정Target(ti)">Remove</button>
                         </div>
                         <div class="text-xs text-dim" style="margin-top:4px" x-text="targetSummary(t)"></div>
                       </div>
@@ -2060,16 +2069,16 @@
                       </div>
                     </template>
                     <div class="flex gap-2" style="margin-top:6px">
-                      <button class="btn btn-primary btn-sm" type="button" @click="addDraftTargetToEdit()">Add</button>
+                      <button class="btn btn-primary btn-sm" type="button" @click="addDraftTargetTo수정()">Add</button>
                       <button class="btn btn-ghost btn-sm" type="button" @click="cancelTargetPicker()">Cancel</button>
                     </div>
                   </div>
                   <div class="flex gap-2 mt-4">
-                    <button class="btn btn-primary" @click="saveEditTargets()" :disabled="savingTargets">
+                    <button class="btn btn-primary" @click="save수정Targets()" :disabled="savingTargets">
                       <span x-show="!savingTargets">Save</span>
                       <span x-show="savingTargets">Saving...</span>
                     </button>
-                    <button class="btn btn-ghost" @click="cancelEditTargets()">Cancel</button>
+                    <button class="btn btn-ghost" @click="cancel수정Targets()">Cancel</button>
                   </div>
                 </div>
               </div>
@@ -2082,24 +2091,24 @@
             <div x-show="!trigLoading && trigLoadError" class="error-state">
               <span class="error-icon">!</span>
               <p x-text="trigLoadError"></p>
-              <button class="btn btn-ghost btn-sm" @click="loadTriggers()">Retry</button>
+              <button class="btn btn-ghost btn-sm" @click="loadTriggers()">다시 시도</button>
             </div>
             <div x-show="!trigLoading && !trigLoadError">
               <div class="card mb-4" style="border-left:3px solid var(--accent)">
                 <div class="font-bold" style="font-size:13px;margin-bottom:4px">Event Triggers</div>
                 <div class="text-sm text-dim" style="line-height:1.6">
                   Event triggers fire agents in response to system events (agent lifecycle, memory updates, custom events).
-                  Create and manage triggers on the <a href="#workflows" style="color:var(--accent)">Workflows</a> page.
+                  Create and manage triggers on the <a href="#workflows" style="color:var(--accent)">워크플로</a> page.
                   This view shows all active triggers for monitoring.
                 </div>
               </div>
               <div class="table-wrap" x-show="triggers.length">
                 <table>
-                  <thead><tr><th>Agent</th><th>Pattern</th><th>Prompt</th><th>Fires</th><th>Enabled</th><th>Created</th><th>Actions</th></tr></thead>
+                  <thead><tr><th>Agent</th><th>Pattern</th><th>Prompt</th><th>Fires</th><th>Enabled</th><th>Created</th><th>작업</th></tr></thead>
                   <tbody>
                     <template x-for="t in triggers" :key="t.id">
                       <tr>
-                        <td class="font-bold truncate" style="max-width:120px" x-text="agentName(t.agent_id)" :title="t.agent_id"></td>
+                        <td class="font-bold truncate" style="max-width:120px" x-text="agent이름(t.agent_id)" :title="t.agent_id"></td>
                         <td><span class="badge badge-created trigger-type" x-text="triggerType(t.pattern)"></span></td>
                         <td class="truncate text-xs text-dim" style="max-width:180px" x-text="t.prompt_template" :title="t.prompt_template"></td>
                         <td x-text="t.fire_count + (t.max_fires > 0 ? '/' + t.max_fires : '')"></td>
@@ -2108,7 +2117,7 @@
                         </td>
                         <td class="text-xs" x-text="new Date(t.created_at).toLocaleDateString()"></td>
                         <td>
-                          <button class="btn btn-danger btn-sm" @click="deleteTrigger(t)">Delete</button>
+                          <button class="btn btn-danger btn-sm" @click="deleteTrigger(t)">삭제</button>
                         </td>
                       </tr>
                     </template>
@@ -2117,7 +2126,7 @@
               </div>
               <div class="empty-state" x-show="!triggers.length">
                 <h4>No event triggers</h4>
-                <p class="hint">Create event triggers on the <a href="#workflows" style="color:var(--accent)">Workflows page</a> to fire agents in response to system events.</p>
+                <p class="hint">Create event triggers on the <a href="#workflows" style="color:var(--accent)">워크플로 page</a> to fire agents in response to system events.</p>
               </div>
             </div>
           </div>
@@ -2134,7 +2143,7 @@
               </div>
               <div class="table-wrap" x-show="history.length">
                 <table>
-                  <thead><tr><th>Time</th><th>Name</th><th>Type</th><th>Status</th><th>Total Runs</th></tr></thead>
+                  <thead><tr><th>Time</th><th>이름</th><th>Type</th><th>Status</th><th>Total Runs</th></tr></thead>
                   <tbody>
                     <template x-for="(h, idx) in history" :key="idx">
                       <tr>
@@ -2159,18 +2168,18 @@
       </div>
     </template>
 
-    <!-- Page: Channels -->
+    <!-- Page: 채널 -->
     <template x-if="page === 'channels'">
       <div x-data="channelsPage">
         <div class="page-header">
-          <h2>Channels <span class="badge badge-muted" x-text="configuredCount + '/' + allChannels.length + ' configured'"></span></h2>
+          <h2>채널 <span class="badge badge-muted" x-text="configuredCount + '/' + all채널.length + ' configured'"></span></h2>
         </div>
-        <div class="page-body" x-init="loadChannels()">
+        <div class="page-body" x-init="load채널()">
           <div x-show="loading" class="loading-state"><div class="spinner"></div><span>Loading channels...</span></div>
           <div x-show="!loading && loadError" class="error-state">
             <span class="error-icon">!</span>
             <p x-text="loadError"></p>
-            <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+            <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
           </div>
           <div x-show="!loading && !loadError">
 
@@ -2193,8 +2202,8 @@
 
           <!-- Channel card grid -->
           <div class="card-grid">
-            <template x-for="ch in filteredChannels" :key="ch.name">
-              <div class="card" :class="{ 'card-unconfigured': !ch.configured }" style="cursor:pointer" @click="openSetup(ch)">
+            <template x-for="ch in filtered채널" :key="ch.name">
+              <div class="card" :class="{ 'card-unconfigured': !ch.configured }" style="cursor:pointer" @click="open설정됨up(ch)">
                 <div class="flex justify-between items-center mb-2">
                   <div class="flex items-center gap-2">
                     <span class="channel-icon" x-text="ch.icon"></span>
@@ -2205,19 +2214,19 @@
                 <div class="card-meta" x-text="ch.description"></div>
                 <div class="flex justify-between items-center mt-2">
                   <span class="difficulty-badge" :class="difficultyClass(ch.difficulty)" x-text="ch.difficulty + ' · ' + ch.setup_time"></span>
-                  <button class="btn btn-ghost btn-sm" @click.stop="openSetup(ch)" x-text="ch.configured ? 'Edit' : 'Set up'"></button>
+                  <button class="btn btn-ghost btn-sm" @click.stop="open설정됨up(ch)" x-text="ch.configured ? '수정' : '설정됨 up'"></button>
                 </div>
               </div>
             </template>
           </div>
 
-          <div x-show="filteredChannels.length === 0" class="text-dim mt-4" style="text-align:center">
+          <div x-show="filtered채널.length === 0" class="text-dim mt-4" style="text-align:center">
             <p>No channels match your search.</p>
           </div>
 
           </div>
 
-          <!-- Setup modal (OpenClaw-style with QR support + 3-step flow) -->
+          <!-- 설정됨up modal (OpenClaw-style with QR support + 3-step flow) -->
           <template x-if="setupModal">
             <div class="modal-overlay" @click.self="setupModal = null" @keydown.escape.window="setupModal = null">
               <div class="modal" style="max-width:480px">
@@ -2266,7 +2275,7 @@
                     Your channel is configured and verified. It will activate automatically.
                   </div>
                   <div class="flex gap-2 mt-4" style="justify-content:center">
-                    <button class="btn btn-ghost btn-sm" @click="setupStep = 1">Edit Config</button>
+                    <button class="btn btn-ghost btn-sm" @click="setupStep = 1">수정 Config</button>
                     <button class="btn btn-primary btn-sm" @click="setupModal = null">Done</button>
                   </div>
                 </div>
@@ -2430,14 +2439,14 @@
       </div>
     </template>
 
-    <!-- Page: Skills -->
+    <!-- Page: 스킬 -->
     <template x-if="page === 'skills'">
       <div x-data="skillsPage">
-        <div class="page-header"><h2>Skills</h2></div>
-        <div class="page-body" x-init="loadSkills()">
+        <div class="page-header"><h2>스킬</h2></div>
+        <div class="page-body" x-init="load스킬()">
           <div class="info-card">
-            <h4>Skills &amp; Ecosystem</h4>
-            <p>Skills extend your agents with new capabilities. OpenFang supports the <strong>OpenClaw/ClawHub</strong> ecosystem (3,000+ community skills) plus local skills.</p>
+            <h4>스킬 &amp; Ecosystem</h4>
+            <p>스킬 extend your agents with new capabilities. OpenFang supports the <strong>OpenClaw/ClawHub</strong> ecosystem (3,000+ community skills) plus local skills.</p>
             <ul>
               <li><strong>Prompt-only</strong> &mdash; inject context and instructions into the agent's system prompt (most ClawHub skills)</li>
               <li><strong>Python / Node.js</strong> &mdash; executable tools that agents can call during conversations</li>
@@ -2448,7 +2457,7 @@
           <div x-show="!loading && loadError" class="error-state">
             <span class="error-icon">!</span>
             <p x-text="loadError"></p>
-            <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+            <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
           </div>
           <div x-show="!loading && !loadError">
 
@@ -2462,7 +2471,7 @@
             <div class="tab" :class="{ active: tab === 'create' }" @click="tab = 'create'">Quick Start</div>
           </div>
 
-          <!-- TAB: Installed Skills -->
+          <!-- TAB: Installed 스킬 -->
           <div x-show="tab === 'installed'">
             <div class="card-grid" x-show="skills.length">
               <template x-for="skill in skills" :key="skill.name">
@@ -2496,7 +2505,7 @@
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
               </div>
               <h3>No skills installed</h3>
-              <p>Skills add new capabilities to your agents. Browse ClawHub for 3,000+ community skills or create your own.</p>
+              <p>스킬 add new capabilities to your agents. Browse ClawHub for 3,000+ community skills or create your own.</p>
               <div class="flex gap-2">
                 <button class="btn btn-primary" @click="tab = 'clawhub'; if (!clawhubBrowseResults.length) browseClawHub('trending')">Browse ClawHub</button>
                 <button class="btn btn-ghost" @click="tab = 'create'">Quick Start</button>
@@ -2541,7 +2550,7 @@
               <span class="error-icon">!</span>
               <p x-text="clawhubError"></p>
               <p class="hint mt-2">ClawHub may be temporarily unavailable. The OpenClaw ecosystem is hosted at clawhub.ai.</p>
-              <button class="btn btn-ghost btn-sm mt-2" @click="clawhubSearch ? searchClawHub() : browseClawHub(clawhubSort)">Retry</button>
+              <button class="btn btn-ghost btn-sm mt-2" @click="clawhubSearch ? searchClawHub() : browseClawHub(clawhubSort)">다시 시도</button>
             </div>
 
             <!-- Search results -->
@@ -2679,11 +2688,11 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
           <!-- TAB: Quick Start (Create prompt-only skills) -->
           <div x-show="tab === 'create'">
             <div class="info-card">
-              <h4>Quick Start Skills</h4>
+              <h4>Quick Start 스킬</h4>
               <p>Create prompt-only skills with one click. These inject context into your agent's system prompt &mdash; no code required. Perfect for adding domain expertise or workflow guidelines.</p>
             </div>
             <div class="card-grid">
-              <template x-for="qs in quickStartSkills" :key="qs.name">
+              <template x-for="qs in quickStart스킬" :key="qs.name">
                 <div class="card card-glow">
                   <div class="flex justify-between items-center mb-2">
                     <div class="card-header" style="margin:0" x-text="qs.name"></div>
@@ -2691,7 +2700,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                   </div>
                   <div class="card-meta" x-text="qs.description"></div>
                   <div class="flex justify-end mt-2">
-                    <button class="btn btn-ghost btn-sm" @click="createDemoSkill(qs)" :disabled="isSkillInstalledByName(qs.name)" x-text="isSkillInstalledByName(qs.name) ? 'Created' : 'Create Skill'"></button>
+                    <button class="btn btn-ghost btn-sm" @click="createDemoSkill(qs)" :disabled="isSkillInstalledBy이름(qs.name)" x-text="isSkillInstalledBy이름(qs.name) ? 'Created' : 'Create Skill'"></button>
                   </div>
                 </div>
               </template>
@@ -2745,7 +2754,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                     </div>
                     <div class="flex gap-2">
                       <button class="btn btn-primary" style="flex:1" @click="installFromClawHub(skillDetail.slug)" :disabled="installingSlug === skillDetail.slug || skillDetail.installed || isSkillInstalled(skillDetail.slug)" x-text="skillDetail.installed || isSkillInstalled(skillDetail.slug) ? 'Already Installed' : installingSlug === skillDetail.slug ? 'Installing...' : 'Install from ClawHub'"></button>
-                      <button class="btn btn-ghost" @click="viewSkillCode(skillDetail.slug)" :disabled="skillCodeLoading" x-text="skillCodeLoading ? 'Loading...' : showSkillCode ? 'Hide Code' : 'View Code'"></button>
+                      <button class="btn btn-ghost" @click="viewSkillCode(skillDetail.slug)" :disabled="skillCodeLoading" x-text="skillCodeLoading ? '불러오는 중...' : showSkillCode ? 'Hide Code' : 'View Code'"></button>
                     </div>
                     <div x-show="showSkillCode && skillCode" x-transition class="mt-3" style="max-height:300px;overflow:auto;border:1px solid var(--border);border-radius:8px;background:var(--bg-inset)">
                       <div class="flex justify-between items-center" style="padding:6px 12px;border-bottom:1px solid var(--border)">
@@ -2753,7 +2762,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                       </div>
                       <pre style="margin:0;padding:12px;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-all" x-text="skillCode"></pre>
                     </div>
-                    <div class="text-xs text-dim mt-2 text-center">Skills are security-scanned before installation. Prompt injection and malware patterns are blocked.</div>
+                    <div class="text-xs text-dim mt-2 text-center">스킬 are security-scanned before installation. Prompt injection and malware patterns are blocked.</div>
                   </div>
                 </template>
               </div>
@@ -2784,11 +2793,11 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                 </div>
 
                 <div x-show="!configLoading && !configError">
-                  <div x-show="configDeclaredNames.length === 0" class="empty-state" style="padding:16px 0">
+                  <div x-show="configDeclared이름s.length === 0" class="empty-state" style="padding:16px 0">
                     <p class="text-dim">This skill does not declare any runtime config variables.</p>
                   </div>
 
-                  <template x-for="name in configDeclaredNames" :key="name">
+                  <template x-for="name in configDeclared이름s" :key="name">
                     <div class="form-group" style="margin-bottom:16px">
                       <label style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                         <code x-text="name" style="font-size:0.8rem"></code>
@@ -2839,21 +2848,21 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
       </div>
     </template>
 
-    <!-- Page: Hands -->
+    <!-- Page: 핸즈 -->
     <template x-if="page === 'hands'">
       <div x-data="handsPage">
-        <div class="page-header"><h2>Hands</h2></div>
+        <div class="page-header"><h2>핸즈</h2></div>
         <div class="page-body" x-init="loadData()">
           <div class="info-card">
-            <h4>Hands &mdash; Curated Autonomous Capability Packages</h4>
-            <p>Hands are pre-configured AI agents that autonomously handle specific tasks. Each hand includes a tuned system prompt, required tools, and a dashboard for tracking work.</p>
+            <h4>핸즈 &mdash; Curated Autonomous Capability Packages</h4>
+            <p>핸즈 are pre-configured AI agents that autonomously handle specific tasks. Each hand includes a tuned system prompt, required tools, and a dashboard for tracking work.</p>
           </div>
 
           <div x-show="loading" class="loading-state"><div class="spinner"></div><span>Loading hands...</span></div>
           <div x-show="!loading && loadError" class="error-state">
             <span class="error-icon">!</span>
             <p x-text="loadError"></p>
-            <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+            <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
           </div>
 
           <div x-show="!loading && !loadError">
@@ -2867,7 +2876,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               </div>
             </div>
 
-            <!-- TAB: Available Hands -->
+            <!-- TAB: Available 핸즈 -->
             <div x-show="tab === 'available'">
               <div class="card-grid" x-show="hands.length">
                 <template x-for="hand in hands" :key="hand.id">
@@ -2877,7 +2886,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                         <span style="font-size:1.4rem" x-text="hand.icon"></span>
                         <div class="card-header" style="margin:0" x-text="hand.name"></div>
                       </div>
-                      <span class="badge" :class="hand.requirements_met ? 'badge-success' : 'badge-dim'" x-text="hand.requirements_met ? 'Ready' : 'Setup needed'"></span>
+                      <span class="badge" :class="hand.requirements_met ? 'badge-success' : 'badge-dim'" x-text="hand.requirements_met ? 'Ready' : '설정됨up needed'"></span>
                     </div>
                     <div class="card-meta" x-text="hand.description"></div>
 
@@ -2899,10 +2908,10 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                       <span class="category-badge" style="margin-left:8px;font-size:0.65rem" x-text="hand.category"></span>
                     </div>
 
-                    <!-- Actions -->
+                    <!-- 작업 -->
                     <div class="flex justify-between items-center mt-3">
                       <button class="btn btn-ghost btn-sm" @click="showDetail(hand.id)">Details</button>
-                      <button class="btn btn-primary btn-sm" @click="openSetupWizard(hand.id)" :disabled="setupLoading || activatingId === hand.id" x-text="setupLoading ? 'Loading...' : 'Activate'"></button>
+                      <button class="btn btn-primary btn-sm" @click="open설정됨upWizard(hand.id)" :disabled="setupLoading || activatingId === hand.id" x-text="setupLoading ? '불러오는 중...' : 'Activate'"></button>
                     </div>
                   </div>
                 </template>
@@ -2912,7 +2921,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                   <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v6"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.7-2.4L3.4 16a2 2 0 0 1 3.2-2.4L8 15"/></svg>
                 </div>
                 <h3>No hands available</h3>
-                <p>Hands are curated AI capability packages. They will appear once the kernel loads bundled hands.</p>
+                <p>핸즈 are curated AI capability packages. They will appear once the kernel loads bundled hands.</p>
               </div>
             </div>
 
@@ -2942,7 +2951,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                       </template>
                     </div>
 
-                    <!-- Actions -->
+                    <!-- 작업 -->
                     <div class="flex gap-2 mt-3">
                       <button class="btn btn-ghost btn-sm" @click="loadStats(inst)">Stats</button>
                       <template x-if="isTraderHand(inst)">
@@ -2968,7 +2977,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               <div class="empty-state" x-show="!instances.length && !activeLoading">
                 <h4>No active hands</h4>
                 <p class="hint">Activate a hand from the Available tab to get started. Each hand spawns a dedicated agent.</p>
-                <button class="btn btn-primary mt-4" @click="tab = 'available'">Browse Hands</button>
+                <button class="btn btn-primary mt-4" @click="tab = 'available'">Browse 핸즈</button>
               </div>
             </div>
 
@@ -3017,24 +3026,24 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                     </template>
                   </div>
                   <div class="flex gap-2">
-                    <button class="btn btn-primary btn-block" @click="var hid = detailHand.id; detailHand = null; openSetupWizard(hid)" :disabled="setupLoading">Activate</button>
+                    <button class="btn btn-primary btn-block" @click="var hid = detailHand.id; detailHand = null; open설정됨upWizard(hid)" :disabled="setupLoading">Activate</button>
                   </div>
                 </div>
               </div>
             </template>
 
-            <!-- Setup Wizard (guided multi-step activation) -->
+            <!-- 설정 마법사 (guided multi-step activation) -->
             <template x-if="setupWizard">
-              <div class="modal-overlay" @click.self="closeSetupWizard()" @keydown.escape.window="closeSetupWizard()">
+              <div class="modal-overlay" @click.self="close설정됨upWizard()" @keydown.escape.window="close설정됨upWizard()">
                 <div class="hand-wizard">
                   <!-- Header -->
                   <div class="hand-wizard-header">
                     <span class="wizard-icon" x-text="setupWizard.icon"></span>
                     <div>
-                      <div class="wizard-title" x-text="'Set up ' + setupWizard.name"></div>
+                      <div class="wizard-title" x-text="'설정됨 up ' + setupWizard.name"></div>
                       <div class="wizard-subtitle" x-text="setupWizard.description"></div>
                     </div>
-                    <button class="wizard-close" @click="closeSetupWizard()">
+                    <button class="wizard-close" @click="close설정됨upWizard()">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                     </button>
                   </div>
@@ -3238,10 +3247,10 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                       <div class="text-xs text-dim mb-1" style="letter-spacing:0.5px;text-transform:uppercase">
                         Instance name <span style="text-transform:none;letter-spacing:0;color:#888">(optional)</span>
                       </div>
-                      <div class="text-xs text-dim mb-2">Leave empty for a single instance of this hand. Set a name to run multiple instances in parallel.</div>
-                      <input type="text" class="form-input" x-model="setupWizard.instanceName" placeholder="e.g. clip-youtube, lead-q4-outreach" style="width:100%">
+                      <div class="text-xs text-dim mb-2">Leave empty for a single instance of this hand. 설정됨 a name to run multiple instances in parallel.</div>
+                      <input type="text" class="form-input" x-model="setupWizard.instance이름" placeholder="e.g. clip-youtube, lead-q4-outreach" style="width:100%">
                     </div>
-                    <template x-if="!setupHasSettings">
+                    <template x-if="!setupHas설정">
                       <div class="text-sm text-dim" style="text-align:center;padding:20px 0">No configuration needed for this hand. Click Next to continue.</div>
                     </template>
                     <template x-for="setting in (setupWizard.settings || [])" :key="setting.key">
@@ -3259,7 +3268,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                                   <div class="text-xs text-dim" x-show="opt.provider_env" x-text="opt.provider_env"></div>
                                   <div class="text-xs text-dim" x-show="opt.binary" x-text="'Requires: ' + opt.binary"></div>
                                 </div>
-                                <span class="badge" :class="opt.available ? 'badge-success' : 'badge-dim'" x-text="opt.available ? 'Ready' : 'Missing'" style="font-size:0.65rem"></span>
+                                <span class="badge" :class="opt.available ? 'badge-success' : 'badge-dim'" x-text="opt.available ? 'Ready' : '없음'" style="font-size:0.65rem"></span>
                               </div>
                             </template>
                           </div>
@@ -3296,11 +3305,11 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                           </div>
                         </template>
 
-                        <!-- Settings summary -->
+                        <!-- 설정 summary -->
                         <template x-for="setting in (setupWizard.settings || [])" :key="setting.key">
                           <div class="launch-summary-row">
                             <span class="row-label" x-text="setting.label"></span>
-                            <span class="row-value" x-text="getSettingDisplayValue(setting)"></span>
+                            <span class="row-value" x-text="get설정됨tingDisplayValue(setting)"></span>
                           </div>
                         </template>
 
@@ -3318,7 +3327,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                   <!-- Navigation -->
                   <div class="hand-wizard-nav">
                     <div>
-                      <button class="btn btn-ghost" @click="closeSetupWizard()">Cancel</button>
+                      <button class="btn btn-ghost" @click="close설정됨upWizard()">Cancel</button>
                       <button class="btn btn-ghost" x-show="(setupStep === 2 && setupHasReqs) || setupStep === 3" @click="setupPrevStep()" style="margin-left:4px">Back</button>
                     </div>
                     <div class="flex gap-2">
@@ -3527,7 +3536,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                 <div x-show="!dashboardLoading && !dashboardData" class="text-center" style="padding:60px 0">
                   <div style="font-size:2rem;margin-bottom:8px">&#x1F4C8;</div>
                   <div class="text-dim">Could not load dashboard data.</div>
-                  <button class="btn btn-ghost btn-sm mt-3" @click="refreshDashboard()">Retry</button>
+                  <button class="btn btn-ghost btn-sm mt-3" @click="refreshDashboard()">다시 시도</button>
                 </div>
               </div>
             </div>
@@ -3544,28 +3553,29 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
       </div>
     </template>
 
-    <!-- Page: Settings -->
+    <!-- Page: 설정 -->
     <template x-if="page === 'settings'">
       <div x-data="settingsPage">
-        <div class="page-header"><h2>Settings</h2></div>
-        <div class="page-body" x-init="loadSettings()">
+        <div class="page-header"><h2>설정</h2></div>
+        <div class="page-body" x-init="load설정()">
           <div x-show="loading" class="loading-state"><div class="spinner"></div><span>Loading settings...</span></div>
           <div x-show="!loading && loadError" class="error-state">
             <span class="error-icon">!</span>
             <p x-text="loadError"></p>
-            <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+            <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
           </div>
           <div x-show="!loading && !loadError">
           <div class="tabs" role="tablist">
             <div class="tab" role="tab" :class="{ active: tab === 'providers' }" @click="tab = 'providers'">Providers</div>
             <div class="tab" role="tab" :class="{ active: tab === 'models' }" @click="tab = 'models'">Models</div>
             <div class="tab" role="tab" :class="{ active: tab === 'config' }" @click="tab = 'config'; if (!configSchema) loadConfigSchema()">Config</div>
+            <div class="tab tab-secondary" role="tab" :class="{ active: tab === 'accounts' }" @click="tab = 'accounts'; if (!users.length && !usersLoading) loadUsers()">계정</div>
             <div class="tabs-separator"></div>
             <div class="tab tab-secondary" role="tab" :class="{ active: tab === 'tools' }" @click="tab = 'tools'">Tools</div>
             <div class="tab tab-secondary" role="tab" :class="{ active: tab === 'security' }" @click="tab = 'security'; if (!securityData && !secLoading) loadSecurity()">Security</div>
             <div class="tab tab-secondary" role="tab" :class="{ active: tab === 'network' }" @click="tab = 'network'; if (!peers.length && !peersLoading) { loadPeers(); startPeerPolling(); }">Network</div>
             <div class="tab tab-secondary" role="tab" :class="{ active: tab === 'budget' }" @click="tab = 'budget'">Budget</div>
-            <div class="tab tab-secondary" role="tab" :class="{ active: tab === 'info' }" @click="tab = 'info'">System</div>
+            <div class="tab tab-secondary" role="tab" :class="{ active: tab === 'info' }" @click="tab = 'info'">시스템</div>
             <div class="tab tab-secondary" role="tab" :class="{ active: tab === 'migration' }" @click="tab = 'migration'">Migration</div>
           </div>
 
@@ -3645,7 +3655,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                   <template x-if="p.id === 'claude-code' && p.auth_status !== 'configured'">
                     <div class="mt-2 text-xs text-dim">Install: <code style="color:var(--accent-light);background:var(--bg);padding:1px 4px;border-radius:2px">npm install -g @anthropic-ai/claude-code</code></div>
                   </template>
-                  <!-- Actions for configured providers -->
+                  <!-- 작업 for configured providers -->
                   <template x-if="p.auth_status === 'configured'">
                     <div class="flex gap-2 mt-2">
                       <button class="btn btn-ghost btn-sm" @click="testProvider(p)" :disabled="providerTesting[p.id]">
@@ -3683,8 +3693,8 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               <p class="text-xs text-dim mb-2">Connect any OpenAI-compatible API (vLLM, LiteLLM, LocalAI, etc.)</p>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem">
                 <div>
-                  <label class="text-xs text-dim">Provider Name</label>
-                  <input class="form-input" x-model="customProviderName" placeholder="e.g. my-local-llm">
+                  <label class="text-xs text-dim">Provider 이름</label>
+                  <input class="form-input" x-model="customProvider이름" placeholder="e.g. my-local-llm">
                 </div>
                 <div>
                   <label class="text-xs text-dim">Base URL (required)</label>
@@ -3695,7 +3705,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                 <label class="text-xs text-dim">API Key (optional)</label>
                 <input class="form-input" type="password" x-model="customProviderKey" placeholder="sk-... (leave blank if not needed)">
               </div>
-              <button class="btn btn-primary btn-sm mt-2" @click="addCustomProvider()" :disabled="!customProviderName.trim() || !customProviderUrl.trim() || addingCustomProvider">
+              <button class="btn btn-primary btn-sm mt-2" @click="addCustomProvider()" :disabled="!customProvider이름.trim() || !customProviderUrl.trim() || addingCustomProvider">
                 <span x-show="!addingCustomProvider">Add Provider</span>
                 <span x-show="addingCustomProvider" class="spinner" style="width:10px;height:10px;border-width:2px"></span>
               </button>
@@ -3720,7 +3730,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               </div>
               <select class="form-select" style="width:160px" x-model="modelProviderFilter">
                 <option value="">All Providers</option>
-                <template x-for="pn in uniqueProviderNames" :key="pn">
+                <template x-for="pn in uniqueProvider이름s" :key="pn">
                   <option :value="pn" x-text="pn"></option>
                 </template>
               </select>
@@ -3776,7 +3786,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                       <td class="text-xs" x-text="formatCost(m.input_cost_per_m)"></td>
                       <td class="text-xs" x-text="formatCost(m.output_cost_per_m)"></td>
                       <td><span class="badge" :class="m.available ? 'badge-success' : 'badge-muted'" x-text="m.available ? 'Available' : 'Needs Key'"></span></td>
-                      <td><button x-show="m.tier === 'custom'" class="btn btn-ghost btn-sm" @click="deleteCustomModel(m.id)" title="Delete custom model" style="padding:2px 6px;font-size:11px;color:var(--text-muted)">&#x2715;</button></td>
+                      <td><button x-show="m.tier === 'custom'" class="btn btn-ghost btn-sm" @click="deleteCustomModel(m.id)" title="삭제 custom model" style="padding:2px 6px;font-size:11px;color:var(--text-muted)">&#x2715;</button></td>
                     </tr>
                   </template>
                 </tbody>
@@ -3812,13 +3822,13 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             </div>
           </div>
 
-          <!-- System Info tab -->
+          <!-- 시스템 Info tab -->
           <div x-show="tab === 'info'">
             <div class="stats-row">
               <div class="stat-card"><div class="stat-value" x-text="sysInfo.version || '-'"></div><div class="stat-label">Version</div></div>
               <div class="stat-card"><div class="stat-value" x-text="sysInfo.platform || '-'"></div><div class="stat-label">Platform</div></div>
               <div class="stat-card"><div class="stat-value" x-text="formatUptime(sysInfo.uptime_seconds)"></div><div class="stat-label">Uptime</div></div>
-              <div class="stat-card"><div class="stat-value" x-text="sysInfo.agent_count || 0"></div><div class="stat-label">Agents</div></div>
+              <div class="stat-card"><div class="stat-value" x-text="sysInfo.agent_count || 0"></div><div class="stat-label">에이전트</div></div>
             </div>
             <div class="card mt-4" x-show="sysInfo.default_provider">
               <div class="card-header">Default Model</div>
@@ -3829,7 +3839,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
           <!-- Config tab -->
           <div x-show="tab === 'config'">
             <div class="info-card">
-              <h4>Runtime Configuration</h4>
+              <h4>런타임 Configuration</h4>
               <p>View and edit the active configuration. Changes are applied immediately. For advanced edits, modify <code style="color:var(--accent-light);background:var(--bg);padding:1px 4px;border-radius:2px">config.toml</code> in your OpenFang data directory.</p>
             </div>
 
@@ -3893,9 +3903,102 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             </div>
           </div>
 
+          <!-- 계정 tab -->
+          <div x-show="tab === 'accounts'">
+            <div class="info-card">
+              <h4>대시보드 계정</h4>
+              <p>사람이나 기기마다 별도 로그인을 만드세요. 계정은 서버의 SQLite 데이터베이스에 저장되며, 저장 즉시 반영됩니다. 아래 폼에서 같은 이름을 다시 입력하면 기존 계정을 수정할 수 있습니다.</p>
+              <div class="detail-grid" style="margin-top:12px">
+                <div class="detail-row"><span class="detail-label">owner</span><span class="text-dim">계정과 설정을 포함한 전체 권한</span></div>
+                <div class="detail-row"><span class="detail-label">admin</span><span class="text-dim">사용자, 에이전트, 운영 설정을 관리</span></div>
+                <div class="detail-row"><span class="detail-label">user</span><span class="text-dim">채팅과 일상 작업을 위한 일반 권한</span></div>
+                <div class="detail-row"><span class="detail-label">viewer</span><span class="text-dim">관찰과 감사용 읽기 전용 권한</span></div>
+              </div>
+            </div>
+
+            <div class="stats-row">
+              <div class="stat-card"><div class="stat-value" x-text="users.length"></div><div class="stat-label">계정</div></div>
+              <div class="stat-card"><div class="stat-value" x-text="$store.app.sessionUser || '-'" ></div><div class="stat-label">로그인 사용자</div></div>
+              <div class="stat-card"><div class="stat-value" x-text="$store.app.sessionRole || '-'" ></div><div class="stat-label">역할</div><div class="stat-note">owner 또는 admin만 계정을 관리할 수 있습니다. 승인 대기 계정은 먼저 승인하거나 거절하세요.</div></div>
+            </div>
+
+            <div x-show="usersLoading" class="loading-state"><div class="spinner"></div><span>계정 불러오는 중...</span></div>
+            <div x-show="!usersLoading && usersLoadError" class="error-state">
+              <span class="error-icon">!</span>
+              <p x-text="usersLoadError"></p>
+              <button class="btn btn-ghost btn-sm" @click="loadUsers()">다시 시도</button>
+            </div>
+
+            <div x-show="!usersLoading && !usersLoadError">
+              <div class="table-wrap" x-show="users.length">
+                <table>
+                  <thead><tr><th>이름</th><th>상태</th><th>역할</th><th>비밀번호</th><th>작업</th></tr></thead>
+                  <tbody>
+                    <template x-for="u in users" :key="u.name">
+                      <tr>
+                        <td class="font-bold" x-text="u.name"></td>
+                        <td><span class="badge" :class="u.status === 'pending' ? 'badge-warn' : (u.status === 'rejected' ? 'badge-error' : 'badge-success')" x-text="u.status === 'pending' ? '대기' : (u.status === 'rejected' ? '거절' : '승인됨')"></span></td>
+                        <td><span class="badge" :class="u.role === 'owner' ? 'badge-success' : (u.role === 'admin' ? 'badge-created' : (u.role === 'user' ? 'badge-primary' : 'badge-muted'))" x-text="u.role"></span></td>
+                        <td x-text="u.has_password ? '설정됨' : '없음'"></td>
+                        <td>
+                          <div class="flex gap-2">
+                          <button class="btn btn-ghost btn-sm" @click="approveUser(u)" x-show="($store.app.sessionRole === 'owner' || $store.app.sessionRole === 'admin') && u.status === 'pending'">승인</button>
+                          <button class="btn btn-ghost btn-sm" @click="rejectUser(u)" x-show="($store.app.sessionRole === 'owner' || $store.app.sessionRole === 'admin') && u.status === 'pending'">거절</button>
+                          <button class="btn btn-ghost btn-sm" @click="editUser(u)" x-show="$store.app.sessionRole === 'owner' || $store.app.sessionRole === 'admin'">수정</button>
+                          <button class="btn btn-ghost btn-sm" @click="resetPassword(u)" x-show="($store.app.sessionRole === 'owner' || $store.app.sessionRole === 'admin') && u.status !== 'pending'">비밀번호 재설정</button>
+                          <button class="btn btn-danger btn-sm" @click="deleteUser(u)" x-show="$store.app.sessionRole === 'owner' || $store.app.sessionRole === 'admin'">삭제</button>
+                        </div>
+                        </td>
+                      </tr>
+                    </template>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="empty-state" x-show="!users.length">
+                <h4>아직 계정이 없습니다</h4>
+                <p class="hint">아래에서 첫 대시보드 계정을 추가하세요. 회원가입으로 요청된 계정은 관리자가 승인해야 로그인할 수 있습니다.</p>
+              </div>
+
+              <div class="card mt-4" style="border-left:3px solid var(--accent)" x-show="$store.app.sessionRole === 'owner' || $store.app.sessionRole === 'admin'">
+                <div class="card-header">계정 저장</div>
+                <div class="detail-grid" style="margin-top:12px">
+                  <div class="detail-row">
+                    <span class="detail-label">이름</span>
+                    <input class="form-input" type="text" x-model="newUserName" placeholder="alice" style="max-width:260px">
+                  </div>
+                  <div class="detail-row">
+                    <span class="detail-label">역할</span>
+                    <select class="form-select" x-model="newUserRole" style="max-width:260px">
+                      <option value="owner">owner</option>
+                      <option value="admin">admin</option>
+                      <option value="user">user</option>
+                      <option value="viewer">viewer</option>
+                    </select>
+                  </div>
+                  <div class="detail-row">
+                    <span class="detail-label">비밀번호</span>
+                    <input class="form-input" type="password" x-model="newUserPassword" placeholder="임시 비밀번호" style="max-width:260px">
+                    <div class="text-xs text-dim" style="margin-top:6px;max-width:260px">기존 계정을 수정할 때는 비워 두면 현재 비밀번호를 유지합니다.</div>
+                  </div>
+                </div>
+                <div class="flex gap-2 mt-3">
+                  <button class="btn btn-primary" @click="createUser()" :disabled="creatingUser">
+                    <span x-show="!creatingUser">계정 저장</span>
+                    <span x-show="creatingUser" class="spinner" style="width:12px;height:12px;border-width:2px"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="info-card" x-show="!($store.app.sessionRole === 'owner' || $store.app.sessionRole === 'admin')">
+                <p>owner 또는 admin 계정만 대시보드 사용자를 추가하거나 삭제할 수 있습니다.</p>
+              </div>
+            </div>
+          </div>
+
           <!-- Security tab -->
           <div x-show="tab === 'security'">
-            <div x-show="secLoading" class="loading-state"><div class="spinner"></div><span>Loading security data...</span></div>
+            <div x-show="secLoading" class="loading-state"><div class="spinner"></div><span>보안 정보 불러오는 중...</span></div>
             <div x-show="!secLoading">
             <div class="security-hero">
               <div class="security-hero-shield"><svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
@@ -3957,7 +4060,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               <div class="security-section-header">
                 <span class="security-shield shield-monitor"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg></span>
                 <div>
-                  <div class="font-bold">Monitoring &amp; Analysis</div>
+                  <div class="font-bold">모니터링ing &amp; Analysis</div>
                   <div class="text-xs text-dim">Active monitoring systems.</div>
                 </div>
               </div>
@@ -3969,7 +4072,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                       <span class="sec-badge sec-badge-monitor">MONITORING</span>
                     </div>
                     <div class="security-card-desc" x-text="f.description"></div>
-                    <div class="security-card-value" x-text="formatMonitoringValue(f)"></div>
+                    <div class="security-card-value" x-text="format모니터링ingValue(f)"></div>
                   </div>
                 </template>
                 <div class="security-card" style="border-color:var(--accent)">
@@ -4005,15 +4108,15 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
 
           <!-- Network tab -->
           <div x-show="tab === 'network'" x-data="{
-            netStatus: null, a2aAgents: [], a2aDiscoverUrl: '', a2aDiscovering: false,
+            netStatus: null, a2a에이전트: [], a2aDiscoverUrl: '', a2aDiscovering: false,
             async loadNetStatus() { try { this.netStatus = await OpenFangAPI.get('/api/network/status'); } catch(e) {} },
-            async loadA2aAgents() { try { let r = await OpenFangAPI.get('/api/a2a/agents'); this.a2aAgents = r.agents || []; } catch(e) {} },
+            async loadA2a에이전트() { try { let r = await OpenFangAPI.get('/api/a2a/agents'); this.a2a에이전트 = r.agents || []; } catch(e) {} },
             async discoverA2a() {
               if (!this.a2aDiscoverUrl) return; this.a2aDiscovering = true;
-              try { await OpenFangAPI.post('/api/a2a/discover', {url:this.a2aDiscoverUrl}); this.a2aDiscoverUrl=''; await this.loadA2aAgents(); } catch(e) {}
+              try { await OpenFangAPI.post('/api/a2a/discover', {url:this.a2aDiscoverUrl}); this.a2aDiscoverUrl=''; await this.loadA2a에이전트(); } catch(e) {}
               this.a2aDiscovering = false;
             }
-          }" x-init="loadNetStatus(); loadA2aAgents()">
+          }" x-init="loadNetStatus(); loadA2a에이전트()">
             <!-- OFP Status -->
             <div class="info-card" style="display:flex;justify-content:space-between;align-items:center">
               <div>
@@ -4030,7 +4133,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             <div x-show="!peersLoading && peersLoadError" class="error-state">
               <span class="error-icon">!</span>
               <p x-text="peersLoadError"></p>
-              <button class="btn btn-ghost btn-sm" @click="loadPeers()">Retry</button>
+              <button class="btn btn-ghost btn-sm" @click="loadPeers()">다시 시도</button>
             </div>
             <div x-show="!peersLoading && !peersLoadError">
             <div class="stats-row">
@@ -4039,7 +4142,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             </div>
             <div class="table-wrap" x-show="peers.length">
               <table>
-                <thead><tr><th>Node</th><th>Address</th><th>State</th><th>Agents</th><th>Protocol</th></tr></thead>
+                <thead><tr><th>Node</th><th>Address</th><th>State</th><th>에이전트</th><th>Protocol</th></tr></thead>
                 <tbody>
                   <template x-for="p in peers" :key="p.node_id">
                     <tr>
@@ -4059,9 +4162,9 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             </div>
             </div>
 
-            <!-- A2A External Agents -->
+            <!-- A2A External 에이전트 -->
             <div style="margin-top:24px;border-top:1px solid var(--border);padding-top:16px">
-              <h4 style="margin-bottom:8px">A2A External Agents</h4>
+              <h4 style="margin-bottom:8px">A2A External 에이전트</h4>
               <p class="text-xs text-dim mb-2">Discovered agents on other OpenFang/A2A-compatible instances that this node can communicate with.</p>
               <div class="flex gap-2 mb-3">
                 <input class="form-input" style="flex:1" placeholder="https://remote-agent.example.com" x-model="a2aDiscoverUrl">
@@ -4070,11 +4173,11 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                   <span x-show="a2aDiscovering">...</span>
                 </button>
               </div>
-              <div class="table-wrap" x-show="a2aAgents.length">
+              <div class="table-wrap" x-show="a2a에이전트.length">
                 <table>
-                  <thead><tr><th>Name</th><th>URL</th><th>Description</th></tr></thead>
+                  <thead><tr><th>이름</th><th>URL</th><th>Description</th></tr></thead>
                   <tbody>
-                    <template x-for="a in a2aAgents" :key="a.url">
+                    <template x-for="a in a2a에이전트" :key="a.url">
                       <tr>
                         <td class="font-bold" x-text="a.name"></td>
                         <td class="text-xs text-dim" x-text="a.url"></td>
@@ -4084,7 +4187,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                   </tbody>
                 </table>
               </div>
-              <div class="text-xs text-dim" x-show="!a2aAgents.length">No external agents discovered yet. Enter a URL above to discover one.</div>
+              <div class="text-xs text-dim" x-show="!a2a에이전트.length">No external agents discovered yet. Enter a URL above to discover one.</div>
             </div>
           </div>
 
@@ -4106,7 +4209,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               } catch(e) {}
               this.budgetLoading = false;
             },
-            startEdit() {
+            start수정() {
               this.editHourly = this.budgetData.hourly_limit || 0;
               this.editDaily = this.budgetData.daily_limit || 0;
               this.editMonthly = this.budgetData.monthly_limit || 0;
@@ -4137,9 +4240,9 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             <div class="info-card" style="display:flex;justify-content:space-between;align-items:start">
               <div>
                 <h4>Budget & Spending Limits</h4>
-                <p>Monitor and control spending across all agents.</p>
+                <p>모니터링 and control spending across all agents.</p>
               </div>
-              <button class="btn btn-sm" @click="editMode ? saveBudget() : startEdit()" :disabled="saving" x-text="editMode ? (saving ? 'Saving...' : 'Save') : 'Edit Limits'" style="white-space:nowrap"></button>
+              <button class="btn btn-sm" @click="editMode ? saveBudget() : start수정()" :disabled="saving" x-text="editMode ? (saving ? 'Saving...' : 'Save') : '수정 Limits'" style="white-space:nowrap"></button>
             </div>
             <div x-show="budgetLoading" class="loading-state"><div class="spinner"></div><span>Loading budget...</span></div>
             <template x-if="!budgetLoading && budgetData">
@@ -4178,7 +4281,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                   Hourly token limit (per agent): <span x-text="fmtTokens(budgetData.default_max_llm_tokens_per_hour || 0)"></span>
                 </div>
 
-                <!-- Edit limits form -->
+                <!-- 수정 limits form -->
                 <div x-show="editMode" class="card" style="margin:12px 0;padding:12px;border:1px solid var(--accent);border-radius:6px">
                   <div class="stats-row" style="margin-bottom:8px;gap:8px">
                     <div style="flex:1">
@@ -4202,7 +4305,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                     <label class="text-xs text-dim">Hourly Token Limit (per agent, 0 = use per-agent values)</label>
                     <input type="number" step="100000" min="0" x-model="editTokenLimit" class="input" style="width:260px;margin-top:2px" placeholder="0 = per-agent default">
                   </div>
-                  <div class="text-xs text-dim">Set to 0 for unlimited/per-agent default. Changes apply immediately (in-memory, not persisted to config.toml).</div>
+                  <div class="text-xs text-dim">설정됨 to 0 for unlimited/per-agent default. Changes apply immediately (in-memory, not persisted to config.toml).</div>
                   <button class="btn btn-sm mt-2" @click="editMode = false" style="margin-right:8px">Cancel</button>
                 </div>
 
@@ -4281,9 +4384,9 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                   <div class="text-sm text-dim" style="font-family:monospace" x-text="scanResult.path"></div>
                 </div>
                 <div class="stats-row mb-4">
-                  <div class="stat-card"><div class="stat-value" x-text="scanResult.agents ? scanResult.agents.length : 0"></div><div class="stat-label">Agents</div></div>
-                  <div class="stat-card"><div class="stat-value" x-text="scanResult.channels ? scanResult.channels.length : 0"></div><div class="stat-label">Channels</div></div>
-                  <div class="stat-card"><div class="stat-value" x-text="scanResult.skills ? scanResult.skills.length : 0"></div><div class="stat-label">Skills</div></div>
+                  <div class="stat-card"><div class="stat-value" x-text="scanResult.agents ? scanResult.agents.length : 0"></div><div class="stat-label">에이전트</div></div>
+                  <div class="stat-card"><div class="stat-value" x-text="scanResult.channels ? scanResult.channels.length : 0"></div><div class="stat-label">채널</div></div>
+                  <div class="stat-card"><div class="stat-value" x-text="scanResult.skills ? scanResult.skills.length : 0"></div><div class="stat-label">스킬</div></div>
                 </div>
                 <div class="flex gap-2 mb-4">
                   <button class="btn btn-primary" @click="runMigration(false)" :disabled="migrating">
@@ -4336,7 +4439,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
           <div x-show="!loading && loadError" class="error-state">
             <span class="error-icon">!</span>
             <p x-text="loadError"></p>
-            <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+            <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
           </div>
           <div x-show="!loading && !loadError">
           <div class="stats-row">
@@ -4517,61 +4620,61 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
       </div>
     </template>
 
-    <!-- Page: Sessions -->
+    <!-- Page: 세션 -->
     <template x-if="page === 'sessions'">
       <div x-data="sessionsPage">
         <div class="page-header">
-          <h2>Sessions</h2>
+          <h2>세션</h2>
           <input class="form-input" style="width:200px" placeholder="Filter by agent..." x-model="searchFilter" x-show="tab === 'sessions'">
         </div>
         <div class="tabs">
-          <div class="tab" :class="{ active: tab === 'sessions' }" @click="tab = 'sessions'">Sessions</div>
+          <div class="tab" :class="{ active: tab === 'sessions' }" @click="tab = 'sessions'">세션</div>
           <div class="tab" :class="{ active: tab === 'memory' }" @click="tab = 'memory'">Memory</div>
         </div>
-        <div class="page-body" x-init="loadSessions()">
-          <!-- Sessions tab -->
+        <div class="page-body" x-init="load세션()">
+          <!-- 세션 tab -->
           <div x-show="tab === 'sessions'">
             <div x-show="loading" class="loading-state"><div class="spinner"></div><span>Loading sessions...</span></div>
             <div x-show="!loading && loadError" class="error-state">
               <span class="error-icon">!</span>
               <p x-text="loadError"></p>
-              <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+              <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
             </div>
             <div x-show="!loading && !loadError">
             <div class="card mb-4" style="border-left:3px solid var(--accent)">
-              <div class="font-bold" style="font-size:13px;margin-bottom:4px">Conversation Sessions</div>
+              <div class="font-bold" style="font-size:13px;margin-bottom:4px">Conversation 세션</div>
               <div class="text-sm text-dim" style="line-height:1.6">
-                Each conversation with an agent creates a session. Sessions store the full message history so you can resume conversations later, or review past interactions.
+                Each conversation with an agent creates a session. 세션 store the full message history so you can resume conversations later, or review past interactions.
               </div>
             </div>
-            <div class="table-wrap" x-show="filteredSessions.length">
+            <div class="table-wrap" x-show="filtered세션.length">
               <table>
-                <thead><tr><th>Session</th><th>Agent</th><th>Messages</th><th>Created</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Session</th><th>Agent</th><th>Messages</th><th>Created</th><th>작업</th></tr></thead>
                 <tbody>
-                  <template x-for="s in filteredSessions" :key="s.session_id">
+                  <template x-for="s in filtered세션" :key="s.session_id">
                     <tr>
                       <td class="text-xs truncate" style="font-family:monospace;max-width:120px" x-text="s.session_id ? s.session_id.substring(0, 8) + '...' : '-'" :title="s.session_id"></td>
                       <td class="font-bold" x-text="s.agent_name || s.agent_id"></td>
                       <td x-text="s.message_count"></td>
                       <td class="text-xs" x-text="s.created_at ? new Date(s.created_at).toLocaleString() : '-'"></td>
                       <td>
-                        <button class="btn btn-primary btn-sm" @click="openInChat(s)">Chat</button>
-                        <button class="btn btn-danger btn-sm" @click="deleteSession(s.session_id)">Delete</button>
+                        <button class="btn btn-primary btn-sm" @click="openIn채팅(s)">채팅</button>
+                        <button class="btn btn-danger btn-sm" @click="deleteSession(s.session_id)">삭제</button>
                       </td>
                     </tr>
                   </template>
                 </tbody>
               </table>
             </div>
-            <div class="empty-state" x-show="!filteredSessions.length && !searchFilter">
+            <div class="empty-state" x-show="!filtered세션.length && !searchFilter">
               <div class="empty-state-icon">
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2-10 5 10 5 10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
               </div>
               <h3>No sessions yet</h3>
-              <p>Sessions are created when you chat with agents. Start a conversation to see session history here.</p>
-              <button class="btn btn-primary" @click="location.hash='agents'">Start Chatting</button>
+              <p>세션 are created when you chat with agents. Start a conversation to see session history here.</p>
+              <button class="btn btn-primary" @click="location.hash='agents'">Start 채팅ting</button>
             </div>
-            <div class="empty-state" x-show="!filteredSessions.length && searchFilter"><p>No sessions match your filter.</p></div>
+            <div class="empty-state" x-show="!filtered세션.length && searchFilter"><p>No sessions match your filter.</p></div>
             </div>
           </div>
 
@@ -4580,7 +4683,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             <div class="flex justify-between items-center mb-4">
               <div class="info-card" style="flex:1;margin-bottom:0">
                 <h4>Agent Memory</h4>
-                <p>Each agent has its own key-value memory store. Agents use memory to persist preferences, notes, and context between conversations.</p>
+                <p>Each agent has its own key-value memory store. 에이전트 use memory to persist preferences, notes, and context between conversations.</p>
               </div>
               <select class="form-select" style="width:200px;margin-left:16px" x-model="memAgentId" @change="loadKv()">
                 <option value="">Select agent...</option>
@@ -4593,7 +4696,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             <div x-show="!memLoading && memLoadError" class="error-state">
               <span class="error-icon">!</span>
               <p x-text="memLoadError"></p>
-              <button class="btn btn-ghost btn-sm" @click="loadKv()">Retry</button>
+              <button class="btn btn-ghost btn-sm" @click="loadKv()">다시 시도</button>
             </div>
             <div x-show="memAgentId && !memLoading && !memLoadError">
               <div class="flex justify-between items-center mb-4">
@@ -4602,7 +4705,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               </div>
               <div class="table-wrap" x-show="kvPairs.length">
                 <table>
-                  <thead><tr><th>Key</th><th>Value</th><th style="width:140px">Actions</th></tr></thead>
+                  <thead><tr><th>Key</th><th>Value</th><th style="width:140px">작업</th></tr></thead>
                   <tbody>
                     <template x-for="kv in kvPairs" :key="kv.key">
                       <tr>
@@ -4615,16 +4718,16 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                             <div>
                               <textarea class="form-textarea" x-model="editingValue" style="font-size:11px;min-height:60px;font-family:var(--font-mono)"></textarea>
                               <div class="flex gap-2 mt-2">
-                                <button class="btn btn-primary btn-sm" @click="saveEdit()">Save</button>
-                                <button class="btn btn-ghost btn-sm" @click="cancelEdit()">Cancel</button>
+                                <button class="btn btn-primary btn-sm" @click="save수정()">Save</button>
+                                <button class="btn btn-ghost btn-sm" @click="cancel수정()">Cancel</button>
                               </div>
                             </div>
                           </template>
                         </td>
                         <td>
                           <div class="flex gap-2">
-                            <button class="btn btn-ghost btn-sm" @click="startEdit(kv)" x-show="editingKey !== kv.key">Edit</button>
-                            <button class="btn btn-danger btn-sm" @click="deleteKey(kv.key)" x-show="editingKey !== kv.key">Delete</button>
+                            <button class="btn btn-ghost btn-sm" @click="start수정(kv)" x-show="editingKey !== kv.key">수정</button>
+                            <button class="btn btn-danger btn-sm" @click="deleteKey(kv.key)" x-show="editingKey !== kv.key">삭제</button>
                           </div>
                         </td>
                       </tr>
@@ -4634,7 +4737,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               </div>
               <div class="empty-state" x-show="!kvPairs.length">
                 <h4>No keys stored</h4>
-                <p class="hint">This agent has no memory entries yet. Agents create memory entries automatically during conversations, or you can add them manually.</p>
+                <p class="hint">This agent has no memory entries yet. 에이전트 create memory entries automatically during conversations, or you can add them manually.</p>
                 <button class="btn btn-primary mt-4" @click="showAdd = true">+ Add First Key</button>
               </div>
               <template x-if="showAdd">
@@ -4697,7 +4800,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             <div x-show="!loading && loadError" class="error-state">
               <span class="error-icon">!</span>
               <p x-text="loadError"></p>
-              <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+              <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
             </div>
             <div x-show="!loading && !loadError">
             <div class="card" style="font-family:monospace;max-height:70vh;overflow-y:auto" id="log-container" @mouseenter="hovering = true" @mouseleave="hovering = false">
@@ -4723,7 +4826,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             <div x-show="!auditLoading && auditLoadError" class="error-state">
               <span class="error-icon">!</span>
               <p x-text="auditLoadError"></p>
-              <button class="btn btn-ghost btn-sm" @click="loadAudit()">Retry</button>
+              <button class="btn btn-ghost btn-sm" @click="loadAudit()">다시 시도</button>
             </div>
             <div x-show="!auditLoading && !auditLoadError">
             <div class="card mb-4" style="border-left:3px solid var(--accent)">
@@ -4734,7 +4837,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             </div>
             <div class="flex gap-2 mb-4 items-center">
               <select class="form-select" style="width:180px" x-model="filterAction">
-                <option value="">All Actions</option>
+                <option value="">All 작업</option>
                 <option value="AgentSpawn">Agent Created</option>
                 <option value="AgentKill">Agent Stopped</option>
                 <option value="AgentMessage">Message</option>
@@ -4756,7 +4859,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                     <tr>
                       <td x-text="e.seq"></td>
                       <td class="text-xs" style="white-space:nowrap" x-text="new Date(e.timestamp).toLocaleString()"></td>
-                      <td class="truncate" style="max-width:120px" x-text="auditAgentName(e.agent_id)" :title="e.agent_id"></td>
+                      <td class="truncate" style="max-width:120px" x-text="auditAgent이름(e.agent_id)" :title="e.agent_id"></td>
                       <td><span class="badge badge-created" x-text="friendlyAction(e.action)"></span></td>
                       <td class="truncate" style="max-width:200px" x-text="e.detail" :title="e.detail"></td>
                       <td x-text="e.outcome"></td>
@@ -4775,11 +4878,11 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
       </div>
     </template>
 
-    <!-- Page: Comms -->
+    <!-- Page: 연결 -->
     <template x-if="page === 'comms'">
       <div x-data="commsPage" x-init="loadData()" @page-leave.window="stopSSE()">
         <div class="page-header">
-          <h2>Agent Comms</h2>
+          <h2>Agent 연결</h2>
           <div class="flex items-center gap-2">
             <button class="btn btn-primary btn-sm" @click="openSendModal()">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>
@@ -4804,7 +4907,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
           <div x-show="!loading && loadError" class="error-state" style="animation:fadeIn 0.3s">
             <h3 style="color:var(--error)">Connection Error</h3>
             <p class="text-xs text-dim" x-text="loadError"></p>
-            <button class="btn btn-primary btn-sm" @click="loadData()" style="margin-top:8px">Retry</button>
+            <button class="btn btn-primary btn-sm" @click="loadData()" style="margin-top:8px">다시 시도</button>
           </div>
           <!-- Content -->
           <div x-show="!loading && !loadError" style="animation:fadeIn 0.3s">
@@ -4945,19 +5048,19 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
       </div>
     </template>
 
-    <!-- Page: Setup Wizard -->
+    <!-- Page: 설정 마법사 -->
     <template x-if="page === 'wizard'">
       <div x-data="wizardPage">
         <div class="page-header">
-          <h2>Setup Wizard</h2>
-          <button class="btn btn-ghost btn-sm" @click="finishAndDismiss()">Skip Setup</button>
+          <h2>설정 마법사</h2>
+          <button class="btn btn-ghost btn-sm" @click="finishAndDismiss()">Skip 설정됨up</button>
         </div>
         <div class="page-body" x-init="loadData()">
-          <div x-show="loading" class="loading-state"><div class="spinner"></div><span>Loading...</span></div>
+          <div x-show="loading" class="loading-state"><div class="spinner"></div><span>불러오는 중...</span></div>
           <div x-show="!loading && error" class="error-state">
             <span class="error-icon">!</span>
             <p x-text="error"></p>
-            <button class="btn btn-ghost btn-sm" @click="loadData()">Retry</button>
+            <button class="btn btn-ghost btn-sm" @click="loadData()">다시 시도</button>
           </div>
           <div x-show="!loading && !error">
 
@@ -4985,7 +5088,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               <img src="/logo.png" alt="OpenFang" style="width:80px;height:80px;margin:0 auto 20px;display:block;opacity:0.85">
               <h3 style="font-size:22px;font-weight:700;margin-bottom:12px;color:var(--accent)">Welcome to OpenFang</h3>
               <p style="font-size:13px;color:var(--text-dim);line-height:1.8;max-width:480px;margin:0 auto 24px">
-                OpenFang is an open-source Agent Operating System. It lets you run AI agents that can chat, use tools, access memory, and connect to messaging channels &mdash; all from a single dashboard.
+                OpenFang is an open-source Agent Operating 시스템. It lets you run AI agents that can chat, use tools, access memory, and connect to messaging channels &mdash; all from a single dashboard.
               </p>
               <div class="card" style="text-align:left;margin-bottom:20px">
                 <div class="card-header">This wizard will help you:</div>
@@ -5016,7 +5119,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             </div>
           </div>
 
-          <!-- Step 2: Provider Setup -->
+          <!-- Step 2: Provider 설정됨up -->
           <div class="wizard-step" x-show="step === 2">
             <div class="wizard-card">
               <h3 style="font-size:16px;font-weight:700;margin-bottom:4px">Connect an LLM Provider</h3>
@@ -5141,7 +5244,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
           <div class="wizard-step" x-show="step === 3">
             <div class="wizard-card">
               <h3 style="font-size:16px;font-weight:700;margin-bottom:4px">Create Your First Agent</h3>
-              <p style="font-size:12px;color:var(--text-dim);margin-bottom:16px;line-height:1.6">Pick a template to get started quickly. You can customize the agent later or create more from the Agents page.</p>
+              <p style="font-size:12px;color:var(--text-dim);margin-bottom:16px;line-height:1.6">Pick a template to get started quickly. You can customize the agent later or create more from the 에이전트 page.</p>
 
               <!-- Category filter pills -->
               <div class="wizard-category-pills">
@@ -5172,12 +5275,12 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
 
               <div class="card" style="border-left:3px solid var(--accent)">
                 <div class="form-group" style="margin-bottom:8px">
-                  <label>Agent Name</label>
-                  <input class="form-input" type="text" x-model="agentName" placeholder="my-assistant" style="max-width:320px" @keydown.enter="if(!$event.isComposing && $event.keyCode !== 229) createAgent()">
+                  <label>Agent 이름</label>
+                  <input class="form-input" type="text" x-model="agent이름" placeholder="my-assistant" style="max-width:320px" @keydown.enter="if(!$event.isComposing && $event.keyCode !== 229) createAgent()">
                 </div>
                 <div class="text-xs text-dim" x-text="'Will use ' + templates[selectedTemplate].provider + ' / ' + templates[selectedTemplate].model + ' with ' + profileInfo(templates[selectedTemplate].profile).label + ' profile'"></div>
                 <div class="mt-2">
-                  <button class="btn btn-primary" @click="createAgent()" :disabled="creatingAgent || !agentName.trim()">
+                  <button class="btn btn-primary" @click="createAgent()" :disabled="creatingAgent || !agent이름.trim()">
                     <span x-show="!creatingAgent">Create Agent</span>
                     <span x-show="creatingAgent" class="spinner" style="width:10px;height:10px;border-width:2px"></span>
                   </button>
@@ -5229,11 +5332,11 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             </div>
           </div>
 
-          <!-- Step 5: Channel Setup (Optional) -->
+          <!-- Step 5: Channel 설정됨up (Optional) -->
           <div class="wizard-step" x-show="step === 5">
             <div class="wizard-card">
               <h3 style="font-size:16px;font-weight:700;margin-bottom:4px">Connect a Channel <span class="badge badge-muted">Optional</span></h3>
-              <p style="font-size:12px;color:var(--text-dim);margin-bottom:16px;line-height:1.6">Channels let your agent communicate via messaging platforms. This is optional &mdash; you can always use the built-in web chat.</p>
+              <p style="font-size:12px;color:var(--text-dim);margin-bottom:16px;line-height:1.6">채널 let your agent communicate via messaging platforms. This is optional &mdash; you can always use the built-in web chat.</p>
 
               <div class="card-grid" style="grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));margin-bottom:16px">
                 <template x-for="ch in channelOptions" :key="ch.name">
@@ -5269,7 +5372,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               </template>
 
               <div class="info-card" x-show="!channelType">
-                <p>You can skip this step. The built-in web chat is always available from the <strong>Agents</strong> page. Add channels any time from <strong>Settings &rarr; Channels</strong>.</p>
+                <p>You can skip this step. The built-in web chat is always available from the <strong>에이전트</strong> page. Add channels any time from <strong>설정 &rarr; 채널</strong>.</p>
               </div>
             </div>
             <div class="wizard-nav">
@@ -5284,7 +5387,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               <div style="margin-bottom:12px;color:var(--success);display:flex;justify-content:center">
                 <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
               </div>
-              <h3 style="font-size:20px;font-weight:700;margin-bottom:8px;color:var(--accent)">You're All Set!</h3>
+              <h3 style="font-size:20px;font-weight:700;margin-bottom:8px;color:var(--accent)">You're All 설정됨!</h3>
               <p style="font-size:13px;color:var(--text-dim);line-height:1.8;margin-bottom:24px">OpenFang is configured and ready to go. Here is a summary of what was set up:</p>
 
               <div class="card" style="text-align:left;margin-bottom:20px">
@@ -5317,16 +5420,16 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
               <div class="card" style="text-align:left;margin-bottom:20px">
                 <div class="card-header">Next Steps</div>
                 <div style="margin-top:8px;font-size:12px;color:var(--text-dim);line-height:1.8">
-                  <div style="padding:4px 0" x-show="createdAgent">&#8226; Open <strong>Agents</strong> to start talking to your agent</div>
-                  <div style="padding:4px 0" x-show="!createdAgent">&#8226; Go to <strong>Agents</strong> to create your first agent</div>
-                  <div style="padding:4px 0">&#8226; Browse <strong>Skills</strong> to add capabilities (web search, code execution, etc.)</div>
-                  <div style="padding:4px 0">&#8226; Check <strong>Settings</strong> for advanced configuration</div>
-                  <div style="padding:4px 0" x-show="!setupSummary.channel">&#8226; Visit <strong>Channels</strong> to connect messaging platforms</div>
+                  <div style="padding:4px 0" x-show="createdAgent">&#8226; Open <strong>에이전트</strong> to start talking to your agent</div>
+                  <div style="padding:4px 0" x-show="!createdAgent">&#8226; Go to <strong>에이전트</strong> to create your first agent</div>
+                  <div style="padding:4px 0">&#8226; Browse <strong>스킬</strong> to add capabilities (web search, code execution, etc.)</div>
+                  <div style="padding:4px 0">&#8226; Check <strong>설정</strong> for advanced configuration</div>
+                  <div style="padding:4px 0" x-show="!setupSummary.channel">&#8226; Visit <strong>채널</strong> to connect messaging platforms</div>
                 </div>
               </div>
 
               <div class="flex gap-2" style="justify-content:center">
-                <button class="btn btn-primary" @click="finish()" x-text="createdAgent ? 'Start Chatting' : 'Go to Dashboard'"></button>
+                <button class="btn btn-primary" @click="finish()" x-text="createdAgent ? 'Start 채팅ting' : 'Go to Dashboard'"></button>
                 <button class="btn btn-ghost" @click="prevStep()">Back</button>
               </div>
             </div>
@@ -5337,10 +5440,10 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
       </div>
     </template>
 
-    <!-- ─── Runtime page ─── -->
+    <!-- ─── 런타임 page ─── -->
     <template x-if="page === 'runtime'">
       <div x-data="runtimePage">
-        <div class="page-header"><h2>Runtime</h2></div>
+        <div class="page-header"><h2>런타임</h2></div>
         <div class="page-body" x-init="loadData()">
           <div x-show="loading" class="loading-state"><div class="spinner"></div><span>Loading runtime info...</span></div>
           <div x-show="!loading">
@@ -5350,7 +5453,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
                 <div class="stat-value" x-text="uptime"></div>
               </div>
               <div class="card stat-card">
-                <div class="stat-label">Agents</div>
+                <div class="stat-label">에이전트</div>
                 <div class="stat-value" x-text="agentCount"></div>
               </div>
               <div class="card stat-card">
@@ -5364,7 +5467,7 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
             </div>
 
             <div class="card" style="margin-bottom:16px">
-              <div class="card-header">System</div>
+              <div class="card-header">시스템</div>
               <table class="table" style="margin-top:8px">
                 <tbody>
                   <tr><td style="width:180px;font-weight:500">Platform</td><td x-text="platform"></td></tr>
@@ -5408,4 +5511,4 @@ args = ["-y", "@modelcontextprotocol/server-filesystem", "/path"]</pre>
 <!-- Toast notification container -->
 <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-<script>if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(function(){});}</script>
+<script nonce="__NONCE__">if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(function(){});}</script>

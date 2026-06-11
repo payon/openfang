@@ -10,10 +10,13 @@ use openfang_kernel::triggers::{TriggerId, TriggerPattern};
 use openfang_kernel::workflow::{
     ErrorMode, StepAgent, StepMode, Workflow, WorkflowId, WorkflowStep,
 };
+use openfang_kernel::auth::UserRole;
+use openfang_types::config::DashboardAccountStatus;
 use openfang_kernel::OpenFangKernel;
 use openfang_runtime::kernel_handle::KernelHandle;
 use openfang_runtime::tool_runner::builtin_tool_definitions;
 use openfang_types::agent::{AgentId, AgentIdentity, AgentManifest};
+use openfang_types::config::UserConfig;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
@@ -12534,20 +12537,82 @@ pub async fn auth_login(
     use axum::response::Response;
 
     let auth_cfg = &state.kernel.config.auth;
+    let username = req.get("username").and_then(|v| v.as_str()).unwrap_or("");
+    let password = req.get("password").and_then(|v| v.as_str()).unwrap_or("");
+
+    if state.kernel.auth.is_enabled() {
+        if let Some(user) = state.kernel.auth.authenticate_dashboard(username, password) {
+            let token = state
+                .kernel
+                .auth
+                .issue_dashboard_session(&user, auth_cfg.session_ttl_hours);
+            let ttl_secs = auth_cfg.session_ttl_hours * 3600;
+            let cookie = format!(
+                "openfang_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={ttl_secs}"
+            );
+
+            state.kernel.audit_log.record(
+                "system",
+                openfang_runtime::audit::AuditAction::AuthAttempt,
+                "dashboard login success",
+                format!("username: {username}"),
+            );
+
+            return Response::builder()
+                .status(StatusCode::OK)
+                .header("content-type", "application/json")
+                .header("set-cookie", &cookie)
+                .body(Body::from(
+                    serde_json::json!({
+                        "status": "ok",
+                        "token": token,
+                        "username": user.name,
+                        "role": user.role.to_string(),
+                    })
+                    .to_string(),
+                ))
+                .unwrap();
+        }
+
+        let pending_state = state
+            .kernel
+            .auth
+            .get_user_by_name(username)
+            .map(|u| u.dashboard_status);
+        let error = match pending_state {
+            Some(DashboardAccountStatus::Pending) => "승인 대기 중인 계정입니다",
+            Some(DashboardAccountStatus::Rejected) => "관리자에게 거절된 계정입니다",
+            _ => "사용자명 또는 비밀번호가 올바르지 않습니다",
+        };
+
+        state.kernel.audit_log.record(
+            "system",
+            openfang_runtime::audit::AuditAction::AuthAttempt,
+            "dashboard login failed",
+            format!("username: {username}"),
+        );
+        return Response::builder()
+            .status(match pending_state {
+                Some(DashboardAccountStatus::Pending) => StatusCode::LOCKED,
+                Some(DashboardAccountStatus::Rejected) => StatusCode::FORBIDDEN,
+                _ => StatusCode::UNAUTHORIZED,
+            })
+            .header("content-type", "application/json")
+            .body(Body::from(serde_json::json!({"error": error}).to_string()))
+            .unwrap();
+    }
+
     if !auth_cfg.enabled {
         return Response::builder()
             .status(StatusCode::NOT_FOUND)
             .header("content-type", "application/json")
             .body(Body::from(
-                serde_json::json!({"error": "Auth not enabled"}).to_string(),
+                serde_json::json!({"error": "인증이 활성화되지 않았습니다"}).to_string(),
             ))
             .unwrap();
     }
 
-    let username = req.get("username").and_then(|v| v.as_str()).unwrap_or("");
-    let password = req.get("password").and_then(|v| v.as_str()).unwrap_or("");
-
-    // Constant-time username comparison to prevent timing attacks
+    // Legacy single-account dashboard auth.
     let username_ok = {
         use subtle::ConstantTimeEq;
         let stored = auth_cfg.username.as_bytes();
@@ -12560,7 +12625,6 @@ pub async fn auth_login(
     };
 
     if !username_ok || !crate::session_auth::verify_password(password, &auth_cfg.password_hash) {
-        // Audit log the failed attempt
         state.kernel.audit_log.record(
             "system",
             openfang_runtime::audit::AuditAction::AuthAttempt,
@@ -12571,12 +12635,11 @@ pub async fn auth_login(
             .status(StatusCode::UNAUTHORIZED)
             .header("content-type", "application/json")
             .body(Body::from(
-                serde_json::json!({"error": "Invalid credentials"}).to_string(),
+                serde_json::json!({"error": "사용자명 또는 비밀번호가 올바르지 않습니다"}).to_string(),
             ))
             .unwrap();
     }
 
-    // Derive the session secret the same way as server.rs
     let api_key = state.kernel.config.api_key.trim().to_string();
     let secret = if !api_key.is_empty() {
         api_key
@@ -12584,8 +12647,7 @@ pub async fn auth_login(
         auth_cfg.password_hash.clone()
     };
 
-    let token =
-        crate::session_auth::create_session_token(username, &secret, auth_cfg.session_ttl_hours);
+    let token = crate::session_auth::create_session_token(username, &secret, auth_cfg.session_ttl_hours);
     let ttl_secs = auth_cfg.session_ttl_hours * 3600;
     let cookie =
         format!("openfang_session={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={ttl_secs}");
@@ -12612,8 +12674,81 @@ pub async fn auth_login(
         .unwrap()
 }
 
+/// POST /api/auth/signup — Create a new dashboard account in pending state.
+pub async fn signup_dashboard_user(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    let name = match body.get("name").and_then(|v| v.as_str()).map(str::trim) {
+        Some(n) if !n.is_empty() => n.to_string(),
+        _ => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "사용자명을 입력하세요"})),
+            )
+        }
+    };
+    let password = match body.get("password").and_then(|v| v.as_str()).map(str::trim) {
+        Some(p) if !p.is_empty() => p.to_string(),
+        _ => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "비밀번호를 입력하세요"})),
+            )
+        }
+    };
+    let mut users = state.kernel.auth.user_configs();
+    if users.iter().any(|u| u.name == name) {
+        return (
+            StatusCode::CONFLICT,
+            Json(serde_json::json!({"error": "이미 존재하는 계정입니다"})),
+        );
+    }
+
+    users.push(UserConfig {
+        name: name.clone(),
+        role: "user".to_string(),
+        channel_bindings: std::collections::HashMap::new(),
+        api_key_hash: None,
+        password_hash: Some(crate::session_auth::hash_password(&password)),
+        dashboard_status: DashboardAccountStatus::Pending,
+        dashboard_requested_at: Some(chrono::Utc::now().to_rfc3339()),
+        dashboard_approved_at: None,
+    });
+
+    if let Err(e) = persist_dashboard_users(&state, users) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": e})),
+        );
+    }
+
+    state.kernel.audit_log.record(
+        "system",
+        openfang_runtime::audit::AuditAction::AuthAttempt,
+        "dashboard user signup requested",
+        format!("user: {name}"),
+    );
+
+    (
+        StatusCode::CREATED,
+        Json(serde_json::json!({
+            "status": "pending",
+            "name": name,
+        })),
+    )
+}
+
 /// POST /api/auth/logout — Clear the session cookie.
-pub async fn auth_logout() -> impl IntoResponse {
+pub async fn auth_logout(
+    State(state): State<Arc<AppState>>,
+    request: axum::http::Request<axum::body::Body>,
+) -> impl IntoResponse {
+    if state.kernel.auth.is_enabled() {
+        if let Some(token) = crate::session_auth::extract_session_cookie(request.headers()) {
+            state.kernel.auth.revoke_dashboard_session(&token);
+        }
+    }
     let cookie = "openfang_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0";
     (
         StatusCode::OK,
@@ -12628,14 +12763,41 @@ pub async fn auth_check(
     request: axum::http::Request<axum::body::Body>,
 ) -> impl IntoResponse {
     let auth_cfg = &state.kernel.config.auth;
-    if !auth_cfg.enabled {
+    let multi_user = state.kernel.auth.is_enabled();
+    let configured = multi_user || auth_cfg.enabled;
+
+    if !configured {
         return Json(serde_json::json!({
-            "authenticated": true,
-            "mode": "none",
+            "authenticated": false,
+            "mode": "session",
+            "configured": false,
         }));
     }
 
-    // Derive the session secret the same way as server.rs
+    if multi_user {
+        let session_user = crate::session_auth::extract_session_cookie(request.headers())
+            .and_then(|token| state.kernel.auth.verify_dashboard_session(&token));
+
+        if let Some(user) = session_user {
+            return Json(serde_json::json!({
+                "authenticated": true,
+                "mode": "session",
+                "configured": true,
+                "username": user.name,
+                "role": user.role.to_string(),
+                "multi_user": true,
+            }));
+        }
+
+        return Json(serde_json::json!({
+            "authenticated": false,
+            "mode": "session",
+            "configured": true,
+            "multi_user": true,
+        }));
+    }
+
+    // Legacy single-account dashboard auth.
     let api_key = state.kernel.config.api_key.trim().to_string();
     let secret = if !api_key.is_empty() {
         api_key
@@ -12643,7 +12805,6 @@ pub async fn auth_check(
         auth_cfg.password_hash.clone()
     };
 
-    // Check session cookie
     let session_user = crate::session_auth::extract_session_cookie(request.headers())
         .and_then(|token| crate::session_auth::verify_session_token(&token, &secret));
 
@@ -12651,17 +12812,343 @@ pub async fn auth_check(
         Json(serde_json::json!({
             "authenticated": true,
             "mode": "session",
+            "configured": true,
             "username": username,
         }))
     } else {
         Json(serde_json::json!({
             "authenticated": false,
             "mode": "session",
+            "configured": true,
         }))
     }
 }
 
-/// Remove a `[section]` and its contents from a TOML string.
+fn dashboard_user_from_headers(
+    state: &Arc<AppState>,
+    headers: &axum::http::HeaderMap,
+) -> Option<openfang_kernel::auth::UserIdentity> {
+    crate::session_auth::extract_session_cookie(headers)
+        .and_then(|token| state.kernel.auth.verify_dashboard_session(&token))
+}
+
+fn persist_dashboard_users(
+    state: &Arc<AppState>,
+    users: Vec<UserConfig>,
+) -> Result<(), String> {
+    state
+        .kernel
+        .auth
+        .set_users(users)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// GET /api/auth/users — List dashboard users.
+pub async fn list_dashboard_users(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+) -> impl IntoResponse {
+    if !state.kernel.auth.is_enabled() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "대시보드 계정이 설정되지 않았습니다"})),
+        );
+    }
+
+    if dashboard_user_from_headers(&state, &headers).is_none() {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({"error": "세션 로그인이 필요합니다"})),
+        );
+    }
+
+    let users: Vec<serde_json::Value> = state
+        .kernel
+        .auth
+        .list_users()
+        .into_iter()
+        .map(|u| {
+            serde_json::json!({
+                "name": u.name,
+                "role": u.role.to_string(),
+                "status": u.dashboard_status.to_string(),
+                "has_password": u.dashboard_password_hash.is_some(),
+                "id": u.id.to_string(),
+            })
+        })
+        .collect();
+
+    (StatusCode::OK, Json(serde_json::json!({"users": users})))
+}
+
+/// POST /api/auth/users — Add or update a dashboard user.
+pub async fn create_dashboard_user(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<serde_json::Value>,
+) -> impl IntoResponse {
+    if !state.kernel.auth.is_enabled() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "대시보드 계정이 설정되지 않았습니다"})),
+        );
+    }
+
+    let actor = match dashboard_user_from_headers(&state, &headers) {
+        Some(user) if user.role >= UserRole::Admin => user,
+        Some(_) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({"error": "관리자 권한이 필요합니다"})),
+            )
+        }
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({"error": "세션 로그인이 필요합니다"})),
+            )
+        }
+    };
+
+    let name = match body.get("name").and_then(|v| v.as_str()).map(str::trim) {
+        Some(n) if !n.is_empty() => n.to_string(),
+        _ => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(serde_json::json!({"error": "사용자명을 입력하세요"})),
+            )
+        }
+    };
+    let mut users = state.kernel.auth.user_configs();
+    let existing = users.iter().find(|u| u.name == name).cloned();
+    let role = body
+        .get("role")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .or_else(|| existing.as_ref().map(|u| u.role.clone()))
+        .unwrap_or_else(|| "user".to_string());
+    let password = body
+        .get("password")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string());
+
+    let mut user = existing.unwrap_or(UserConfig {
+        name: name.clone(),
+        role: role.clone(),
+        channel_bindings: std::collections::HashMap::new(),
+        api_key_hash: None,
+        password_hash: None,
+        ..Default::default()
+    });
+    user.name = name.clone();
+    user.role = role;
+    if let Some(password) = password {
+        user.password_hash = Some(crate::session_auth::hash_password(&password));
+    }
+    if user.password_hash.is_none() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"error": "비밀번호를 입력하세요"})),
+        );
+    }
+    users.retain(|u| u.name != name);
+    users.push(user);
+
+    if let Err(e) = persist_dashboard_users(&state, users) {
+        tracing::warn!(error = %e, actor = %actor.name, "Dashboard user create failed");
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": e})),
+        );
+    }
+
+    state.kernel.audit_log.record(
+        "system",
+        openfang_runtime::audit::AuditAction::AuthAttempt,
+        "dashboard user created",
+        format!("actor: {}, user: {}", actor.name, name),
+    );
+
+    (StatusCode::OK, Json(serde_json::json!({"status": "ok", "name": name})))
+}
+
+/// DELETE /api/auth/users/:name — Remove a dashboard user.
+pub async fn delete_dashboard_user(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Path(name): Path<String>,
+) -> impl IntoResponse {
+    if !state.kernel.auth.is_enabled() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "대시보드 계정이 설정되지 않았습니다"})),
+        );
+    }
+
+    let actor = match dashboard_user_from_headers(&state, &headers) {
+        Some(user) if user.role >= UserRole::Admin => user,
+        Some(_) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({"error": "관리자 권한이 필요합니다"})),
+            )
+        }
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({"error": "세션 로그인이 필요합니다"})),
+            )
+        }
+    };
+
+    let mut users = state.kernel.auth.user_configs();
+    let before = users.len();
+    users.retain(|u| u.name != name);
+    if users.len() == before {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "계정을 찾을 수 없습니다"})),
+        );
+    }
+
+    if let Err(e) = persist_dashboard_users(&state, users) {
+        tracing::warn!(error = %e, actor = %actor.name, "Dashboard user delete failed");
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": e})),
+        );
+    }
+
+    state.kernel.audit_log.record(
+        "system",
+        openfang_runtime::audit::AuditAction::AuthAttempt,
+        "dashboard user deleted",
+        format!("actor: {}, user: {}", actor.name, name),
+    );
+
+    (StatusCode::OK, Json(serde_json::json!({"status": "ok", "name": name})))
+}
+
+/// POST /api/auth/users/:name/approve — Approve a pending dashboard user.
+pub async fn approve_dashboard_user(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Path(name): Path<String>,
+) -> impl IntoResponse {
+    if !state.kernel.auth.is_enabled() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "대시보드 계정이 설정되지 않았습니다"})),
+        );
+    }
+
+    let actor = match dashboard_user_from_headers(&state, &headers) {
+        Some(user) if user.role >= UserRole::Admin => user,
+        Some(_) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({"error": "관리자 권한이 필요합니다"})),
+            )
+        }
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({"error": "세션 로그인이 필요합니다"})),
+            )
+        }
+    };
+
+    let mut users = state.kernel.auth.user_configs();
+    let Some(user) = users.iter_mut().find(|u| u.name == name) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "계정을 찾을 수 없습니다"})),
+        );
+    };
+    user.dashboard_status = DashboardAccountStatus::Approved;
+    user.dashboard_requested_at.get_or_insert_with(|| chrono::Utc::now().to_rfc3339());
+    user.dashboard_approved_at = Some(chrono::Utc::now().to_rfc3339());
+
+    if let Err(e) = persist_dashboard_users(&state, users) {
+        tracing::warn!(error = %e, actor = %actor.name, "Dashboard user approval failed");
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": e})),
+        );
+    }
+
+    state.kernel.audit_log.record(
+        "system",
+        openfang_runtime::audit::AuditAction::AuthAttempt,
+        "dashboard user approved",
+        format!("actor: {}, user: {}", actor.name, name),
+    );
+
+    (StatusCode::OK, Json(serde_json::json!({"status": "ok", "name": name, "account_status": "approved"})))
+}
+
+/// POST /api/auth/users/:name/reject — Reject a pending dashboard user.
+pub async fn reject_dashboard_user(
+    State(state): State<Arc<AppState>>,
+    headers: axum::http::HeaderMap,
+    Path(name): Path<String>,
+) -> impl IntoResponse {
+    if !state.kernel.auth.is_enabled() {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "대시보드 계정이 설정되지 않았습니다"})),
+        );
+    }
+
+    let actor = match dashboard_user_from_headers(&state, &headers) {
+        Some(user) if user.role >= UserRole::Admin => user,
+        Some(_) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({"error": "관리자 권한이 필요합니다"})),
+            )
+        }
+        None => {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({"error": "세션 로그인이 필요합니다"})),
+            )
+        }
+    };
+
+    let mut users = state.kernel.auth.user_configs();
+    let Some(user) = users.iter_mut().find(|u| u.name == name) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({"error": "계정을 찾을 수 없습니다"})),
+        );
+    };
+    user.dashboard_status = DashboardAccountStatus::Rejected;
+
+    if let Err(e) = persist_dashboard_users(&state, users) {
+        tracing::warn!(error = %e, actor = %actor.name, "Dashboard user rejection failed");
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"error": e})),
+        );
+    }
+
+    state.kernel.audit_log.record(
+        "system",
+        openfang_runtime::audit::AuditAction::AuthAttempt,
+        "dashboard user rejected",
+        format!("actor: {}, user: {}", actor.name, name),
+    );
+
+    (StatusCode::OK, Json(serde_json::json!({"status": "ok", "name": name, "account_status": "rejected"})))
+}
+
+// Remove a `[section]` and its contents from a TOML string.
 #[allow(dead_code)]
 fn backup_config(config_path: &std::path::Path) {
     let backup = config_path.with_extension("toml.bak");

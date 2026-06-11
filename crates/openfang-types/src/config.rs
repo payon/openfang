@@ -173,6 +173,7 @@ pub enum KernelMode {
 
 /// User configuration for RBAC multi-user support.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct UserConfig {
     /// User display name.
     pub name: String,
@@ -186,10 +187,60 @@ pub struct UserConfig {
     /// Optional API key hash for API authentication.
     #[serde(default)]
     pub api_key_hash: Option<String>,
+    /// Optional dashboard password hash for username/password login.
+    #[serde(default)]
+    pub password_hash: Option<String>,
+    /// Dashboard account status.
+    #[serde(default)]
+    pub dashboard_status: DashboardAccountStatus,
+    /// When the account was requested.
+    #[serde(default)]
+    pub dashboard_requested_at: Option<String>,
+    /// When the account was approved.
+    #[serde(default)]
+    pub dashboard_approved_at: Option<String>,
 }
 
 fn default_role() -> String {
     "user".to_string()
+}
+
+/// Dashboard account lifecycle state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DashboardAccountStatus {
+    /// Awaiting admin approval.
+    Pending,
+    /// Ready for login.
+    #[default]
+    Approved,
+    /// Rejected by an admin.
+    Rejected,
+}
+
+impl std::fmt::Display for DashboardAccountStatus {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DashboardAccountStatus::Pending => write!(f, "pending"),
+            DashboardAccountStatus::Approved => write!(f, "approved"),
+            DashboardAccountStatus::Rejected => write!(f, "rejected"),
+        }
+    }
+}
+
+impl Default for UserConfig {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            role: default_role(),
+            channel_bindings: HashMap::new(),
+            api_key_hash: None,
+            password_hash: None,
+            dashboard_status: DashboardAccountStatus::Approved,
+            dashboard_requested_at: None,
+            dashboard_approved_at: None,
+        }
+    }
 }
 
 /// Web search provider selection.
@@ -4120,6 +4171,8 @@ mod tests {
                 m
             },
             api_key_hash: None,
+            password_hash: None,
+            ..Default::default()
         };
         let json = serde_json::to_string(&uc).unwrap();
         let back: UserConfig = serde_json::from_str(&json).unwrap();

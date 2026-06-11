@@ -817,7 +817,7 @@ impl OpenFangKernel {
             .map_err(|e| KernelError::BootFailed(format!("WASM sandbox init failed: {e}")))?;
 
         // Initialize RBAC authentication manager
-        let auth = AuthManager::new(&config.users);
+        let auth = AuthManager::new_with_db(&config.users, Some(db_path.clone()));
         if auth.is_enabled() {
             info!("RBAC enabled with {} users", auth.user_count());
         }
@@ -4122,6 +4122,10 @@ impl OpenFangKernel {
         // Build the reload plan
         let plan = build_reload_plan(&self.config, &new_config);
         plan.log_summary();
+
+        // Always refresh in-memory RBAC users from disk so dashboard account
+        // changes take effect immediately after a config reload.
+        self.auth.reload_users(&new_config.users);
 
         // Apply hot actions if the reload mode allows it
         if should_apply_hot(self.config.reload.mode, &plan) {
@@ -8868,7 +8872,7 @@ mod tests {
         }
 
         // Operator edits config.toml, raising the codex timeout to 900s.
-        let mut new_config = config.clone();
+        let mut new_config = kernel.config.clone();
         new_config.fallback_providers[0].subprocess_timeout_secs = Some(900);
 
         // The reload-plan diff must spot the change and emit
@@ -8926,7 +8930,7 @@ mod tests {
         let kernel = OpenFangKernel::boot_with_config(config.clone()).expect("kernel boots");
 
         // Operator raises the timeout to 1200s.
-        let mut new_config = config.clone();
+        let mut new_config = kernel.config.clone();
         new_config.default_model.subprocess_timeout_secs = Some(1200);
 
         let plan = build_reload_plan(&kernel.config, &new_config);

@@ -9,6 +9,7 @@ Welcome to the OpenFang documentation. OpenFang is the open-source Agent Operati
 | Guide | Description |
 |-------|-------------|
 | [Getting Started](getting-started.md) | Installation, first agent, first chat session |
+| [Korean Operations Guide](kr-operations.md) | Korean build/run/approval guide for local deployment |
 | [Configuration](configuration.md) | Complete `config.toml` reference with every field |
 | [CLI Reference](cli-reference.md) | Every command and subcommand with examples |
 | [Troubleshooting](troubleshooting.md) | Common issues, FAQ, diagnostics |

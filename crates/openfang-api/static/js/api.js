@@ -119,7 +119,12 @@ var OpenFangToast = (function() {
 function friendlyError(status, serverMsg) {
   if (status === 0 || !status) return 'Cannot reach daemon — is openfang running?';
   if (status === 401) return 'Not authorized — check your API key';
-  if (status === 403) return 'Permission denied';
+  if (status === 403) {
+    if (serverMsg && String(serverMsg).toLowerCase().includes('rejected')) return '거절된 계정입니다';
+    return serverMsg || '권한이 없습니다';
+  }
+  if (status === 409) return serverMsg || '이미 존재하는 계정입니다';
+  if (status === 423) return serverMsg || '승인 대기 중입니다';
   if (status === 404) return serverMsg || 'Resource not found';
   if (status === 429) return 'Rate limited — slow down and try again';
   if (status === 413) return 'Request too large';

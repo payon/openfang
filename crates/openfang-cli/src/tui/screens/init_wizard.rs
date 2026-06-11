@@ -1367,6 +1367,9 @@ provider = "{provider}"
 model = "{model}"
 {api_key_line}
 
+# Dashboard logins use [[users]] entries.
+# Add them with: openfang auth add-user --name owner --role owner
+
 [memory]
 decay_rate = 0.05
 {routing_section}"#,

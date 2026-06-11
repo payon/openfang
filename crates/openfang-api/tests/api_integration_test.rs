@@ -12,6 +12,7 @@ use openfang_api::middleware;
 use openfang_api::routes::{self, AppState};
 use openfang_api::ws;
 use openfang_kernel::OpenFangKernel;
+use openfang_types::config::{DashboardAccountStatus, UserConfig};
 use openfang_types::config::{DefaultModelConfig, KernelConfig};
 use std::sync::Arc;
 use std::time::Instant;
@@ -106,6 +107,24 @@ async fn start_test_server_with_provider(
             "/api/agents/{id}/clone",
             axum::routing::post(routes::clone_agent),
         )
+        .route("/api/auth/login", axum::routing::post(routes::auth_login))
+        .route("/api/auth/signup", axum::routing::post(routes::signup_dashboard_user))
+        .route(
+            "/api/auth/users",
+            axum::routing::get(routes::list_dashboard_users).post(routes::create_dashboard_user),
+        )
+        .route(
+            "/api/auth/users/{name}",
+            axum::routing::delete(routes::delete_dashboard_user),
+        )
+        .route(
+            "/api/auth/users/{name}/approve",
+            axum::routing::post(routes::approve_dashboard_user),
+        )
+        .route(
+            "/api/auth/users/{name}/reject",
+            axum::routing::post(routes::reject_dashboard_user),
+        )
         .route(
             "/api/triggers",
             axum::routing::get(routes::list_triggers).post(routes::create_trigger),
@@ -163,6 +182,35 @@ async fn start_test_server_with_provider(
         state,
         _tmp: tmp,
     }
+}
+
+fn build_dashboard_user(name: &str, role: &str, password: &str, status: DashboardAccountStatus) -> UserConfig {
+    UserConfig {
+        name: name.to_string(),
+        role: role.to_string(),
+        channel_bindings: std::collections::HashMap::new(),
+        api_key_hash: None,
+        password_hash: Some(openfang_api::session_auth::hash_password(password)),
+        dashboard_status: status,
+        dashboard_requested_at: Some("2024-01-01T00:00:00Z".to_string()),
+        dashboard_approved_at: if status == DashboardAccountStatus::Approved {
+            Some("2024-01-01T00:00:00Z".to_string())
+        } else {
+            None
+        },
+    }
+}
+
+async fn login_and_get_cookie(client: &reqwest::Client, base_url: &str, username: &str, password: &str) -> String {
+    let resp = client
+        .post(format!("{}/api/auth/login", base_url))
+        .json(&serde_json::json!({"username": username, "password": password}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200);
+    let cookie = resp.headers().get(reqwest::header::SET_COOKIE).unwrap().to_str().unwrap();
+    cookie.split(';').next().unwrap().to_string()
 }
 
 /// Manifest that uses ollama (no API key required, won't make real LLM calls).
@@ -938,6 +986,8 @@ async fn start_test_server_with_auth(api_key: &str) -> TestServer {
         } else {
             String::new()
         },
+        dashboard_sessions: Arc::new(openfang_kernel::auth::DashboardSessionStore::new()),
+        use_dashboard_sessions: false,
         allow_no_auth: true,
     };
 
@@ -964,6 +1014,24 @@ async fn start_test_server_with_auth(api_key: &str) -> TestServer {
         .route(
             "/api/agents/{id}/clone",
             axum::routing::post(routes::clone_agent),
+        )
+        .route("/api/auth/login", axum::routing::post(routes::auth_login))
+        .route("/api/auth/signup", axum::routing::post(routes::signup_dashboard_user))
+        .route(
+            "/api/auth/users",
+            axum::routing::get(routes::list_dashboard_users).post(routes::create_dashboard_user),
+        )
+        .route(
+            "/api/auth/users/{name}",
+            axum::routing::delete(routes::delete_dashboard_user),
+        )
+        .route(
+            "/api/auth/users/{name}/approve",
+            axum::routing::post(routes::approve_dashboard_user),
+        )
+        .route(
+            "/api/auth/users/{name}/reject",
+            axum::routing::post(routes::reject_dashboard_user),
         )
         .route(
             "/api/triggers",
@@ -1797,4 +1865,70 @@ async fn test_clone_agent_empty_name_rejected() {
         .await
         .unwrap();
     assert_eq!(resp.status(), 400);
+}
+
+#[tokio::test]
+async fn test_dashboard_signup_requires_approval_then_allows_login_after_approve() {
+    let server = start_test_server().await;
+    let client = reqwest::Client::new();
+
+    server.state.kernel.auth.set_users(vec![build_dashboard_user(
+        "admin",
+        "admin",
+        "admin-pass",
+        DashboardAccountStatus::Approved,
+    )]).unwrap();
+
+    let admin_cookie = login_and_get_cookie(&client, &server.base_url, "admin", "admin-pass").await;
+
+    let signup_resp = client
+        .post(format!("{}/api/auth/signup", server.base_url))
+        .json(&serde_json::json!({"name": "alice", "password": "alice-pass"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(signup_resp.status(), 201);
+    let signup_body: serde_json::Value = signup_resp.json().await.unwrap();
+    assert_eq!(signup_body["status"], "pending");
+
+    let pending_login = client
+        .post(format!("{}/api/auth/login", server.base_url))
+        .json(&serde_json::json!({"username": "alice", "password": "alice-pass"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(pending_login.status(), 423);
+
+    let users_resp = client
+        .get(format!("{}/api/auth/users", server.base_url))
+        .header(reqwest::header::COOKIE, admin_cookie.clone())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(users_resp.status(), 200);
+    let users_body: serde_json::Value = users_resp.json().await.unwrap();
+    let alice = users_body["users"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["name"] == "alice")
+        .cloned()
+        .expect("alice present");
+    assert_eq!(alice["status"], "pending");
+
+    let approve_resp = client
+        .post(format!("{}/api/auth/users/alice/approve", server.base_url))
+        .header(reqwest::header::COOKIE, admin_cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(approve_resp.status(), 200);
+
+    let approved_login = client
+        .post(format!("{}/api/auth/login", server.base_url))
+        .json(&serde_json::json!({"username": "alice", "password": "alice-pass"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(approved_login.status(), 200);
 }

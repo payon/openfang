@@ -102,6 +102,7 @@ function channelsPage() {
     },
 
     async loadData() { return this.loadChannels(); },
+    async load채널() { return this.loadChannels(); },
 
     startPolling() {
       var self = this;

@@ -11,6 +11,8 @@ function workflowsPage() {
     runResult: '',
     running: false,
     loading: true,
+    fetching: false,
+    hasLoaded: false,
     loadError: '',
     newWf: { name: '', description: '', steps: [{ name: '', agent_name: '', mode: 'sequential', prompt: '{{input}}' }] },
     editModal: null,
@@ -18,18 +20,27 @@ function workflowsPage() {
 
     // -- Workflows methods --
     async loadWorkflows() {
-      this.loading = true;
       this.loadError = '';
+      this.fetching = true;
+      if (!this.hasLoaded) {
+        this.loading = true;
+      }
+      var request = OpenFangAPI.get('/api/workflows');
+      // Let the shell render immediately; the list fills in when the request returns.
+      this.loading = false;
       try {
-        this.workflows = await OpenFangAPI.get('/api/workflows');
+        this.workflows = await request;
+        this.hasLoaded = true;
       } catch(e) {
         this.workflows = [];
         this.loadError = e.message || 'Could not load workflows.';
       }
-      this.loading = false;
+      this.fetching = false;
     },
 
     async loadData() { return this.loadWorkflows(); },
+    async load워크로() { return this.loadWorkflows(); },
+    async show수정Modal(wf) { return this.showEditModal(wf); },
 
     async createWorkflow() {
       var steps = this.newWf.steps.map(function(s) {
@@ -81,7 +92,7 @@ function workflowsPage() {
     async deleteWorkflow(wf) {
       if (!confirm('Delete workflow "' + wf.name + '"? This cannot be undone.')) return;
       try {
-        await OpenFangAPI.delete('/api/workflows/' + wf.id);
+        await OpenFangAPI.del('/api/workflows/' + wf.id);
         OpenFangToast.success('Workflow "' + wf.name + '" deleted');
         await this.loadWorkflows();
       } catch(e) {
